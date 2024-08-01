@@ -1,5 +1,5 @@
-
 resource "kubernetes_deployment" "radarr" {
+  depends_on = [kubernetes_job_v1.radarr_init]
   metadata {
     name      = "radarr"
     namespace = kubernetes_namespace.jellyfin.metadata.0.name
@@ -29,29 +29,21 @@ resource "kubernetes_deployment" "radarr" {
           fs_group = 1000
         }
         init_container {
-          image = "keinos/sqlite3:latest"
-          name  = "init-radarr"
+          name  = "init-config"
+          image = "busybox"
           args = [
             "/bin/sh",
             "-c",
-            file("${path.module}/conf/restoreDB.sh")
+            file("${path.module}/conf/copyConfig.sh")
           ]
-          env {
-            name  = "DB_PATH"
-            value = "/config"
-          }
-          env {
-            name  = "DB_NAME"
-            value = "radarr.db"
+          volume_mount {
+            name       = "config"
+            mount_path = "/tmp/config.xml"
+            sub_path   = "config.xml"
           }
           volume_mount {
             name       = "data"
             mount_path = "/config"
-          }
-          volume_mount {
-            name       = "restore"
-            mount_path = "/tmp/restore.sql"
-            sub_path   = "restore.sql"
           }
         }
         container {
@@ -64,11 +56,6 @@ resource "kubernetes_deployment" "radarr" {
           }
           port {
             container_port = 7878
-          }
-          volume_mount {
-            name       = "config"
-            mount_path = "/config/config.xml"
-            sub_path   = "config.xml"
           }
           volume_mount {
             name       = "data"
@@ -117,13 +104,6 @@ resource "kubernetes_deployment" "radarr" {
             claim_name = kubernetes_persistent_volume_claim.downloads.metadata.0.name
           }
         }
-        volume {
-          name = "restore"
-          config_map {
-            name = kubernetes_config_map.radarr_restore_db.metadata.0.name
-          }
-        }
-
       }
     }
   }
@@ -138,7 +118,7 @@ resource "kubernetes_persistent_volume_claim" "radarr_data" {
     namespace = kubernetes_namespace.jellyfin.metadata.0.name
   }
   spec {
-    storage_class_name = "openebs-hostpath"
+    storage_class_name = "nfs-csi-other"
     access_modes       = ["ReadWriteOnce"]
     resources {
       requests = {
@@ -155,7 +135,7 @@ resource "kubernetes_persistent_volume_claim" "radarr_import" {
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
-    storage_class_name = "nfs-client-other"
+    storage_class_name = "nfs-csi-other"
     resources {
       requests = {
         storage = "200Gi"
@@ -189,10 +169,9 @@ resource "kubernetes_config_map" "radarr_env" {
     namespace = kubernetes_namespace.jellyfin.metadata.0.name
   }
   data = {
-    "TZ"         = local.timezone
-    "PUID"       = 1000
-    "PGID"       = 1000
-    "config.xml" = templatefile("${path.module}/conf/radarr_config.xml", {})
+    "TZ"   = local.timezone
+    "PUID" = 1000
+    "PGID" = 1000
   }
 }
 
@@ -202,16 +181,65 @@ resource "kubernetes_config_map" "radarr_cm" {
     namespace = kubernetes_namespace.jellyfin.metadata.0.name
   }
   data = {
-    "config.xml" = templatefile("${path.module}/conf/radarr_config.xml", {})
+    "config.xml" = templatefile("${path.module}/conf/radarr_config.xml", {
+      postgres_host = "${kubernetes_service.postgres.metadata.0.name}.${kubernetes_namespace.jellyfin.metadata.0.name}.svc.cluster.local"
+    })
   }
 }
 
-resource "kubernetes_config_map" "radarr_restore_db" {
+
+resource "kubernetes_job_v1" "radarr_init" {
+  depends_on = [kubernetes_stateful_set_v1.postgres]
   metadata {
-    name      = "radarr-restore-db"
+    name      = "radarr-init"
     namespace = kubernetes_namespace.jellyfin.metadata.0.name
+    labels = {
+      "app" = "radarr"
+    }
   }
-  data = {
-    "restore.sql" = file("${path.module}/conf/radarr.sql")
+  spec {
+    template {
+      metadata {
+        labels = {
+          app = "radarr-init"
+        }
+      }
+      spec {
+        container {
+          name    = "radarr-main"
+          image   = "bitnami/postgresql:latest"
+          command = ["createdb"]
+          args = [
+            "-h",
+            "${kubernetes_service.postgres.metadata.0.name}.${kubernetes_namespace.jellyfin.metadata.0.name}.svc.cluster.local",
+            "-U",
+            "admin",
+            "radarr-main"
+          ]
+
+          env {
+            name  = "PGPASSWORD"
+            value = "password"
+          }
+        }
+        container {
+          name    = "radarr-logs"
+          image   = "bitnami/postgresql:latest"
+          command = ["createdb"]
+          args = [
+            "-h",
+            "${kubernetes_service.postgres.metadata.0.name}.${kubernetes_namespace.jellyfin.metadata.0.name}.svc.cluster.local",
+            "-U",
+            "admin",
+            "radarr-logs"
+          ]
+
+          env {
+            name  = "PGPASSWORD"
+            value = "password"
+          }
+        }
+      }
+    }
   }
 }

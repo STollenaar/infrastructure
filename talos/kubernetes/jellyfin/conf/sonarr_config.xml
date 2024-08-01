@@ -14,4 +14,10 @@
     <UrlBase></UrlBase>
     <InstanceName>Sonarr</InstanceName>
     <UpdateMechanism>Docker</UpdateMechanism>
+    <PostgresUser>admin</PostgresUser>
+    <PostgresPassword></PostgresPassword>
+    <PostgresPort>5432</PostgresPort>
+    <PostgresHost>${postgres_host}</PostgresHost>
+    <PostgresMainDb>sonarr-main</PostgresMainDb>
+    <PostgresLogDb>sonarr-logs</PostgresLogDb>
 </Config>
