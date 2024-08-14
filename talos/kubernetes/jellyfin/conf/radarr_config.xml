@@ -8,7 +8,8 @@
     <EnableSsl>False</EnableSsl>
     <LaunchBrowser>True</LaunchBrowser>
     <ApiKey></ApiKey>
-    <AuthenticationMethod>None</AuthenticationMethod>
+    <AuthenticationMethod>Forms</AuthenticationMethod>
+    <AuthenticationRequired>DisabledForLocalAddresses</AuthenticationRequired>
     <Branch>master</Branch>
     <SslCertPath></SslCertPath>
     <SslCertPassword></SslCertPassword>
