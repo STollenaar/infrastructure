@@ -86,7 +86,9 @@ resource "kubernetes_deployment" "rtlamr2mqtt" {
 
   spec {
     replicas = 1
-
+    strategy {
+      type = "Recreate"
+    }
     selector {
       match_labels = {
         app = "rtlamr2mqtt"
