@@ -79,8 +79,8 @@ resource "kubernetes_cluster_role_binding" "external_dns_viewer" {
 
 # Deployment
 resource "kubernetes_deployment" "external_dns_public" {
-  # --policy is the default "sync": an empty DNSEndpoint list deletes every
-  # record. Start only once NIC is running and writing the upstream group.
+  # --policy=sync (required explicitly since v0.24.0): an empty DNSEndpoint
+  # list deletes every record. Start only once NIC is running and writing the upstream group.
   depends_on = [helm_release.nginx_ingress]
   metadata {
     name      = "external-dns-public"
@@ -132,6 +132,7 @@ resource "kubernetes_deployment" "external_dns_public" {
             "--provider=webhook",
             "--webhook-provider-url=http://127.0.0.1:8889",
             "--registry=txt",
+            "--policy=sync",
             "--txt-owner-id=${data.terraform_remote_state.route53.outputs.route53.id}",
           ]
           resources {
@@ -188,6 +189,7 @@ resource "kubernetes_deployment" "external_dns_public" {
             "--crd-source-kind=DNSEndpoint",
             "--aws-zone-type=public",
             "--registry=txt",
+            "--policy=sync",
             "--metrics-address=:7980",
             "--txt-owner-id=${data.terraform_remote_state.route53.outputs.route53.id}",
           ]
