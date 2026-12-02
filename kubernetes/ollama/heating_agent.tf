@@ -1,7 +1,10 @@
 # heating-agent: watches the thermostats' electricity use in Home Assistant, reads the
-# weather forecast, and proposes heating changes. It never changes a thermostat on
-# its own: each proposal is sent to the phone as an actionable notification and is
-# applied only when Apply is pressed. Cold-snap forecasts trigger an extra scan.
+# weather forecast, and keeps each room near its comfort target (small setbacks on
+# mild days, small boosts before cold weather). With AUTO_APPLY it changes setpoints
+# itself and reports each change on the phone and in HA's notification bell; without
+# it, each batch waits for Apply on an actionable notification. On/off stays with the
+# HA schedule automations (except heat-on during a cold snap), and a setpoint changed
+# by hand is left alone for a few hours. Cold-snap forecasts trigger an extra scan.
 #
 # LiteLLM registers it as an A2A agent (`agents:` in conf/litellm/config.yaml), so it
 # can be reached through llm.home.spicedelver.me at /a2a/heating-agent.
@@ -26,6 +29,15 @@ locals {
     "climate.stelpro_maestrostat_2" = 1250 # Kitchen
     "climate.stelpro_st218"         = 1000 # Bedroom
     "climate.stelpro_st218_2"       = 1000 # Office
+  }
+
+  # Comfort target per thermostat (C). The agent keeps setpoints within
+  # TARGET_BAND_C of these and moves rooms that drift outside back toward them.
+  heating_agent_room_targets = {
+    "climate.stelpro_maestrostat"   = 20 # Living Room
+    "climate.stelpro_maestrostat_2" = 20 # Kitchen
+    "climate.stelpro_st218"         = 17 # Bedroom
+    "climate.stelpro_st218_2"       = 18 # Office
   }
 }
 
@@ -153,6 +165,26 @@ resource "kubernetes_deployment" "heating_agent" {
           env {
             name  = "COLD_MIN_SETPOINT"
             value = "17"
+          }
+          env {
+            name  = "ROOM_TARGETS"
+            value = jsonencode(local.heating_agent_room_targets)
+          }
+          # "Around" the target: setpoints stay within this many degrees of it.
+          env {
+            name  = "TARGET_BAND_C"
+            value = "1"
+          }
+          # Make changes without waiting for Apply. Set to "false" to go back to
+          # approve-first proposals.
+          env {
+            name  = "AUTO_APPLY"
+            value = "true"
+          }
+          # Hands off a thermostat for this long after its setpoint is changed by hand.
+          env {
+            name  = "MANUAL_HOLD_HOURS"
+            value = "4"
           }
           env {
             name  = "STATE_FILE"
