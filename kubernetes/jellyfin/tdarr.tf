@@ -46,7 +46,7 @@ resource "kubernetes_deployment" "tdarr" {
         # No runtime_class_name: the NVIDIA runtime injected the CUDA/NVENC
         # userspace. Nothing equivalent is needed for Intel.
         container {
-          image = "ghcr.io/haveagitgat/tdarr:3.08.00"
+          image = "ghcr.io/haveagitgat/tdarr:3.10.00"
           name  = "tdarr-server"
           # Gives the internal node (MainNode) the Arc card for QSV decode/encode
           # (/dev/dri/renderD128; ~130 fps for 1080p H.264 with vaapi decode +
@@ -190,7 +190,7 @@ resource "kubernetes_deployment" "tdarr_node" {
         }
 
         container {
-          image = "ghcr.io/haveagitgat/tdarr_node:3.08.00"
+          image = "ghcr.io/haveagitgat/tdarr_node:3.10.00"
           name  = "tdarr-node"
           env_from {
             config_map_ref {
