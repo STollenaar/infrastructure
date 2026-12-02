@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""heating-agent: watches thermostat electricity use in Home Assistant and proposes
-smarter heating, taking the weather forecast into account.
+"""heating-agent: watches thermostat electricity use in Home Assistant and adjusts
+heating, taking the weather forecast into account.
 
-Nothing is ever changed without approval. Every proposal goes to the phone as a
-Home Assistant actionable notification (Apply / Skip); only Apply changes a
-thermostat. Unanswered proposals expire.
+Each room has a comfort target (ROOM_TARGETS); the agent keeps setpoints within
+TARGET_BAND_C of it. With AUTO_APPLY on, vetted changes are made straight away and
+reported afterwards on the phone and in HA's notification bell. With it off, every
+batch goes to the phone as an actionable notification (Apply / Skip) and only
+Apply changes a thermostat; unanswered proposals expire.
+
+Turning heat on and off is left to the HA schedule automations, except that heat
+may be turned on during a cold snap. A setpoint changed by hand (or by anything
+other than the agent) is left alone for MANUAL_HOLD_HOURS.
 
 Flow
   1. Every SCAN_INTERVAL_HOURS (outside QUIET_HOURS) the agent collects:
@@ -16,10 +22,13 @@ Flow
      The thermostats only report demand (% of time the heater is on), so energy is
      estimated as HEATER_WATTS x demand and checked against the meter.
   2. An LLM (through LiteLLM) reads that snapshot and returns proposals as JSON.
-  3. Proposals pass through fixed guardrails (setpoint range, no turning heat off or
-     down during a cold snap, no repeating something you skipped recently).
-  4. What is left is sent as one notification. The agent listens on the HA
-     websocket for the button press and applies the batch only on Apply.
+  3. Proposals pass through fixed guardrails (target band, setpoint range, no
+     turning heat off, nothing below COLD_MIN_SETPOINT during a cold snap, no
+     repeating something you skipped recently, hands off after a manual change).
+     Rooms that have drifted outside their band get a correction back to target
+     even if the LLM proposed nothing for them.
+  4. What is left is applied (AUTO_APPLY) or sent as one notification; then the
+     agent listens on the HA websocket for the button press.
   The weather is also checked every hour without the LLM. When the forecast low
   drops below COLD_THRESHOLD_C, an extra scan runs right away (quiet hours do not
   hold it back), so cold-weather changes are proposed before the cold arrives.
@@ -97,6 +106,14 @@ MAX_SETPOINT = float(env("MAX_SETPOINT", "23"))
 COLD_THRESHOLD_C = float(env("COLD_THRESHOLD_C", "-12"))  # forecast low that counts as a cold snap
 COLD_LOOKAHEAD_HOURS = int(env("COLD_LOOKAHEAD_HOURS", "36"))
 COLD_MIN_SETPOINT = float(env("COLD_MIN_SETPOINT", "17"))  # floor while a cold snap is forecast
+# Comfort target per thermostat, e.g. {"climate.x": 20}. Setpoints stay within
+# TARGET_BAND_C of it; rooms without a target only get the range above.
+ROOM_TARGETS: dict[str, float] = {k: float(v) for k, v in json.loads(env("ROOM_TARGETS", "{}")).items()}
+TARGET_BAND_C = float(env("TARGET_BAND_C", "1"))
+# true: apply vetted changes right away and report them. false: wait for Apply.
+AUTO_APPLY = env("AUTO_APPLY", "false").strip().lower() in ("1", "true", "yes", "on")
+# A setpoint someone else changed is not touched for this long.
+MANUAL_HOLD_HOURS = float(env("MANUAL_HOLD_HOURS", "4"))
 
 PORT = int(env("PORT", "8080"))
 AGENT_URL = env("AGENT_URL", f"http://heating-agent:{PORT}/")
@@ -136,6 +153,8 @@ def load_state() -> dict:
     data.setdefault("last_cold_scan", 0)
     data.setdefault("last_report", "")
     data.setdefault("last_snapshot", None)
+    data.setdefault("seen_setpoints", {})  # entity -> setpoint at the last scan or agent change
+    data.setdefault("holds", {})  # entity -> epoch seconds until which it is left alone
     return data
 
 
@@ -296,6 +315,7 @@ def discover_thermostats(states: list[dict]) -> list[dict]:
                 "hvac_action": a.get("hvac_action"),
                 "current_temperature": a.get("current_temperature"),
                 "setpoint": a.get("temperature"),
+                "target_setpoint": ROOM_TARGETS.get(eid),
                 "heating_demand_pct": a.get("pi_heating_demand"),
                 "humidity_pct": (by_id.get(humidity_sensor) or {}).get("state") if humidity_sensor else None,
                 "heater_watts": float(HEATER_WATTS.get(eid, DEFAULT_HEATER_WATTS)),
@@ -509,7 +529,27 @@ def collect() -> dict:
     }
     for t in thermostats:
         t.pop("demand_sensor", None)
+    mark_manual_changes(thermostats)
     return snapshot
+
+
+def mark_manual_changes(thermostats: list[dict]) -> None:
+    """A setpoint that moved since the agent last saw it, without the agent moving
+    it, was changed by hand or by another automation: leave that room alone for
+    MANUAL_HOLD_HOURS so the agent does not undo it."""
+    now = time.time()
+    with state_lock:
+        seen, holds = STATE["seen_setpoints"], STATE["holds"]
+        for t in thermostats:
+            eid, sp = t["entity_id"], t["setpoint"]
+            prev = seen.get(eid)
+            if prev is not None and sp is not None and abs(float(sp) - float(prev)) >= 0.5:
+                holds[eid] = now + MANUAL_HOLD_HOURS * 3600
+                log(f"{eid}: setpoint changed outside the agent ({prev} -> {sp}), hands off for {MANUAL_HOLD_HOURS:g}h")
+            if sp is not None:
+                seen[eid] = sp
+            t["manual_hold"] = holds.get(eid, 0) > now
+        save_state()
 
 
 # ---------------------------------------------------------------- LLM
@@ -550,13 +590,21 @@ homeowner made on your earlier proposals.
 
 Your job: make the heating cheaper without making the home uncomfortable, and protect
 the home when it gets very cold.
-- Look for waste: rooms heated hard while likely unused, setpoints higher than other
-  rooms for no clear reason, heat fighting very cold or windy hours at peak demand.
+- Comfort targets: each thermostat has a target_setpoint chosen by the homeowner.
+  Keep every setpoint within {TARGET_BAND_C:g} C of its target: a small setback (target
+  minus up to {TARGET_BAND_C:g} C) on mild days or when a room is clearly not needed, a
+  small boost (up to target plus {TARGET_BAND_C:g} C) ahead of very cold or windy weather.
+  Bring rooms that sit outside that band back toward their target.
+- Thermostats with manual_hold true were just changed by the homeowner: propose
+  nothing for them.
+- Turning heat on or off belongs to the homeowner's schedule automations. Never turn
+  heat off. Only turn heat on (set_hvac_mode heat) during a cold snap.
+- Look for waste: rooms heated hard while likely unused, heat fighting very cold or
+  windy hours at peak demand.
 - Weather: when a cold snap is forecast (coldest temperature <= {COLD_THRESHOLD_C} C, see
-  weather.cold_snap), do not turn heat off or lower setpoints below {COLD_MIN_SETPOINT} C.
+  weather.cold_snap), do not lower setpoints below {COLD_MIN_SETPOINT} C.
   Prefer keeping rooms warm through the cold rather than letting them cool and
-  recovering at full power; suggest keeping heat on in rooms the schedule turns off.
-  On mild days, suggest small setbacks.
+  recovering at full power; keeping heat on in rooms the schedule turns off is allowed then.
 - Setpoints must stay between {MIN_SETPOINT} and {MAX_SETPOINT} C. Change at most 2 C at a time.
 - Only propose changes that apply now; you run again every few hours.
 - Respect past decisions: if the homeowner skipped a similar change recently, do not
@@ -622,8 +670,11 @@ def vet(proposals: list[dict], snapshot: dict) -> tuple[list[dict], list[str]]:
             why = "unknown thermostat"
         elif eid in seen:
             why = "more than one change for the same thermostat"
+        elif t.get("manual_hold"):
+            why = f"changed by hand recently, hands off for up to {MANUAL_HOLD_HOURS:g}h"
         elif p["action"] == "set_temperature":
             temp = p.get("temperature")
+            target = t.get("target_setpoint")
             if temp is None:
                 why = "no temperature given"
             else:
@@ -631,6 +682,13 @@ def vet(proposals: list[dict], snapshot: dict) -> tuple[list[dict], list[str]]:
                 p["temperature"] = temp
                 if not MIN_SETPOINT <= temp <= MAX_SETPOINT:
                     why = f"{temp} C is outside {MIN_SETPOINT}-{MAX_SETPOINT} C"
+                # Outside the band is only allowed as a step toward the target.
+                elif (
+                    target is not None
+                    and abs(temp - target) > TARGET_BAND_C
+                    and (t["setpoint"] is None or abs(temp - target) >= abs(float(t["setpoint"]) - target))
+                ):
+                    why = f"{temp} C is more than {TARGET_BAND_C:g} C from the {target:g} C target"
                 elif cold and temp < COLD_MIN_SETPOINT:
                     why = f"cold snap: {temp} C is below the {COLD_MIN_SETPOINT} C floor"
                 elif t["setpoint"] is not None and abs(temp - t["setpoint"]) < 0.5:
@@ -642,8 +700,10 @@ def vet(proposals: list[dict], snapshot: dict) -> tuple[list[dict], list[str]]:
             mode = p.get("hvac_mode")
             if mode not in ("heat", "off"):
                 why = f"unsupported mode {mode}"
-            elif cold and mode == "off":
-                why = "cold snap: heat stays on"
+            elif mode == "off":
+                why = "turning heat off is left to the schedule"
+            elif not cold:
+                why = "turning heat on is left to the schedule outside a cold snap"
             elif mode == t["hvac_mode"]:
                 why = "no change"
             p["temperature"] = None
@@ -659,6 +719,30 @@ def vet(proposals: list[dict], snapshot: dict) -> tuple[list[dict], list[str]]:
         p["from"] = t["setpoint"] if p["action"] == "set_temperature" else t["hvac_mode"]
         kept.append(p)
     return kept, dropped
+
+
+def drift_corrections(snapshot: dict, exclude: set[str]) -> list[dict]:
+    """Setpoints outside their target band are moved back toward the target (at
+    most 2 C per scan), whether or not the LLM noticed."""
+    out = []
+    for t in snapshot["thermostats"]:
+        eid, sp, target = t["entity_id"], t["setpoint"], t.get("target_setpoint")
+        if eid in exclude or target is None or sp is None or t.get("manual_hold"):
+            continue
+        sp = float(sp)
+        if abs(sp - target) <= TARGET_BAND_C:
+            continue
+        temp = target if abs(target - sp) <= 2 else sp + (2 if target > sp else -2)
+        out.append(
+            {
+                "entity_id": eid,
+                "action": "set_temperature",
+                "temperature": temp,
+                "hvac_mode": None,
+                "reason": f"Back toward the {target:g} C target (was {sp:g} C).",
+            }
+        )
+    return out
 
 
 def describe(c: dict) -> str:
@@ -686,6 +770,9 @@ def scan(reason: str) -> str:
         snapshot = collect()
         result = plan(snapshot)
         changes, dropped = vet(result.get("proposals", []), snapshot)
+        extra, extra_dropped = vet(drift_corrections(snapshot, {c["entity_id"] for c in changes}), snapshot)
+        changes += extra
+        dropped += extra_dropped
         w = snapshot["weather"]
         cold_line = ""
         if w.get("coldest_next_hours"):
@@ -717,12 +804,22 @@ def scan(reason: str) -> str:
                         for c in changes
                     ],
                 }
-                STATE["pending"][batch["id"]] = batch
+                if not AUTO_APPLY:
+                    STATE["pending"][batch["id"]] = batch
             save_state()
 
         log(report.replace("\n", " | "))
         for old_id in superseded:
             ha_notice_dismiss(proposal_notice_id(old_id))
+        if batch and AUTO_APPLY:
+            results = run_changes(batch)
+            record_decision(batch, "auto-applied")
+            lines = [f"{r} - {c['reason']}" for r, c in zip(results, batch["changes"])]
+            title = "Cold snap: heating adjusted" if w["cold_snap"] else "Heating adjusted"
+            log(f"auto-applied {batch['id']}: " + " | ".join(lines))
+            notify("\n".join(lines), title=title)
+            ha_notice(f"{NOTIFY_TAG}-applied", title, "\n".join(f"- {l}" for l in lines) + f"\n\n{result.get('summary', '')}")
+            return report + "\n\nApplied:\n" + "\n".join(lines)
         if batch:
             lines = [f"{describe(c)} - {c['reason']}" for c in batch["changes"]]
             title = "Cold snap: heating proposal" if w["cold_snap"] else "Heating proposal"
@@ -754,22 +851,32 @@ def scan(reason: str) -> str:
         scan_lock.release()
 
 
+def run_changes(batch: dict) -> list[str]:
+    """Makes the changes in HA; one result line per change, in order."""
+    results = []
+    for c in batch["changes"]:
+        try:
+            if c["action"] == "set_temperature":
+                ha_service("climate", "set_temperature", {"entity_id": c["entity_id"], "temperature": c["temperature"]})
+                # Our own change, so the next scan does not mistake it for a manual one.
+                with state_lock:
+                    STATE["seen_setpoints"][c["entity_id"]] = c["temperature"]
+                    save_state()
+            else:
+                ha_service("climate", "set_hvac_mode", {"entity_id": c["entity_id"], "hvac_mode": c["hvac_mode"]})
+            results.append(f"done: {describe(c)}")
+        except Exception as e:
+            results.append(f"FAILED: {describe(c)} ({e})")
+    return results
+
+
 def apply_batch(batch_id: str) -> str:
     with state_lock:
         batch = STATE["pending"].pop(batch_id, None)
         save_state()
     if batch is None:
         return f"No pending proposal {batch_id} (already handled or expired)."
-    results = []
-    for c in batch["changes"]:
-        try:
-            if c["action"] == "set_temperature":
-                ha_service("climate", "set_temperature", {"entity_id": c["entity_id"], "temperature": c["temperature"]})
-            else:
-                ha_service("climate", "set_hvac_mode", {"entity_id": c["entity_id"], "hvac_mode": c["hvac_mode"]})
-            results.append(f"done: {describe(c)}")
-        except Exception as e:
-            results.append(f"FAILED: {describe(c)} ({e})")
+    results = run_changes(batch)
     record_decision(batch, "applied")
     text = "\n".join(results)
     log(f"applied {batch_id}: {text}")
@@ -862,7 +969,10 @@ def agent_card() -> dict:
     return {
         "protocolVersion": "0.3.0",
         "name": "heating-agent",
-        "description": "Watches thermostat electricity use and the weather in Home Assistant and proposes heating changes. Changes are only applied after the homeowner approves them.",
+        "description": (
+            "Watches thermostat electricity use and the weather in Home Assistant and keeps each room near its comfort target. "
+            + ("Changes are applied automatically and reported to the homeowner." if AUTO_APPLY else "Changes are only applied after the homeowner approves them.")
+        ),
         "url": AGENT_URL,
         "preferredTransport": "JSONRPC",
         "version": "1.0.0",
@@ -902,7 +1012,8 @@ def handle_text(text: str) -> str:
         if scan_lock.locked():
             return "A scan is already running."
         threading.Thread(target=scan, args=("requested over A2A",), daemon=True).start()
-        return "Scan started. Proposals (if any) will arrive as a phone notification; ask for 'report' in a few minutes."
+        then = "Changes (if any) are applied and reported" if AUTO_APPLY else "Proposals (if any) will arrive"
+        return f"Scan started. {then} as a phone notification; ask for 'report' in a few minutes."
     if cmd in ("apply", "approve") and arg:
         return apply_batch(arg)
     if cmd in ("skip", "reject") and arg:

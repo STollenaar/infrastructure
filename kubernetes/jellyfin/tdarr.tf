@@ -45,14 +45,23 @@ resource "kubernetes_deployment" "tdarr" {
         }
         # No runtime_class_name: the NVIDIA runtime injected the CUDA/NVENC
         # userspace. Nothing equivalent is needed for Intel.
-        #
-        # No gpu.intel.com/xe request either, because transcodegpuWorkers and
-        # healthcheckgpuWorkers are both 0 - tdarr does no GPU work today, so
-        # claiming a slot would just take one away from jellyfin/ollama. Add the
-        # resource block here if GPU workers are ever turned on.
         container {
           image = "ghcr.io/haveagitgat/tdarr:3.08.00"
           name  = "tdarr-server"
+          # Gives the internal node (MainNode) the Arc card for QSV decode/encode
+          # (/dev/dri/renderD128; ~130 fps for 1080p H.264 with vaapi decode +
+          # h264_qsv). Tdarr's own "Check Node Hardware Encoder" runs async after the
+          # node starts, so flows should test for the render node instead. The node
+          # shares ~3 cores with jellyfin, so keep its CPU (x264) workers at 0. The xe
+          # resource is shared, so jellyfin and llama-swap keep their slots.
+          resources {
+            limits = {
+              "gpu.intel.com/xe" = 1
+            }
+            requests = {
+              "gpu.intel.com/xe" = 1
+            }
+          }
           env_from {
             config_map_ref {
               name = kubernetes_config_map.tdarr_server_env.metadata.0.name

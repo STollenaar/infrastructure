@@ -73,7 +73,7 @@ resource "kubernetes_deployment" "radarr" {
             name       = "movies"
             mount_path = "/movies"
           }
-                    volume_mount {
+          volume_mount {
             name       = "anime"
             mount_path = "/anime"
           }
