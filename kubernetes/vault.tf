@@ -70,7 +70,7 @@ resource "kubernetes_secret" "vault_unseal_user" {
 
 resource "helm_release" "vault" {
   name       = "vault"
-  version    = "0.34.1"
+  version    = "0.35.0"
   namespace  = kubernetes_namespace.vault.id
   repository = "https://helm.releases.hashicorp.com"
   chart      = "vault"
