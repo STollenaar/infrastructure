@@ -6,25 +6,37 @@
 # which restores that behaviour on a single card. LiteLLM talks to llama-swap and
 # never knows a swap happened.
 #
-# Why the vulkan image and not SYCL: ollama can only reach Intel GPUs through
-# Vulkan, but llama.cpp also has a SYCL backend (ghcr.io/ggml-org/llama.cpp:server-intel)
-# which is usually faster on Arc. It is deliberately not used here, because SYCL pulls
-# in Intel's oneAPI runtime and this node's CPU is a masked qemu64 that reports no AVX
-# - exactly how the earlier vLLM attempt died ("UCX library was compiled with avx but
-# CPU does not support it"). Vulkan has no oneAPI dependency, so it is the safe default.
-# Once the Proxmox VM's CPU type is switched to `host`, swapping local.llama_image to
-# a SYCL build is a one-line change.
+# Why Vulkan and not SYCL: llama.cpp also has a SYCL backend (Intel oneAPI). It was
+# ruled out while the VM's CPU was a masked qemu64 without AVX, which oneAPI needs (the
+# same thing killed the earlier vLLM attempt). The CPU type is now `host`, so SYCL would
+# run, but it is untested here - and on the image below Vulkan already streams weights
+# at about half the card's 456 GB/s while generating, which is the healthy range.
 #
-# The image already carries the Intel Vulkan driver: /usr/share/vulkan/icd.d in
-# ghcr.io/mostlygeek/llama-swap:unified-vulkan contains intel_icd.json. That is the
-# piece the official ollama image lacks, which is why this route needs no custom build.
+# Why :vulkan and not :unified-vulkan (which this ran on until 2026-12-05): the unified
+# image is Ubuntu 24.04 with Mesa 25.2.8, and its llama.cpp is built without the
+# integer-dot shaders (the startup line reads "int dot: 0"). :vulkan is the official
+# ghcr.io/ggml-org/llama.cpp:server-vulkan - Ubuntu 26.04, Mesa 26.2.4, "int dot: 1" -
+# with llama-swap added. Measured on this card with llama-bench, Llama-3.2-3B Q4_K_M:
+#   unified-vulkan  pp512 1990 t/s, tg128  46 t/s  (~20% of memory bandwidth)
+#   vulkan          pp512 3960 t/s, tg128 122 t/s  (~55%)
+# Most of that is the newer Mesa (tg 100 t/s with int dot disabled); the int-dot kernels
+# add the rest, and llama.cpp routes Q6_K through them on Xe2. Mesa carries the Intel
+# ICD (intel_icd.json), so this still needs no custom image. After bumping the image,
+# check that the ggml_vulkan device line still says "int dot: 1".
 
 locals {
-  # unified-vulkan bundles llama-swap + a Vulkan llama-server + mesa's ICDs.
-  llama_image = "ghcr.io/mostlygeek/llama-swap:unified-vulkan"
+  # llama-swap v279 on llama.cpp b13004. Pinned by digest: the :vulkan tag moves.
+  llama_image = "ghcr.io/mostlygeek/llama-swap:v279-vulkan-b13004@sha256:ffc32a1ec7866b296bd6388cbeaf8ac49f77cd8380d55664e99ab07e55699eba"
+
+  # :vulkan ships /app/sd-server only as a stub that execs /sd.cpp/bin/sd-server, so
+  # the binary comes from the unified image that ran image generation here before,
+  # copied in by an init container. It is built on Ubuntu 24.04 and needs only libc,
+  # libstdc++, libgomp and libvulkan, all of which the 26.04 image has.
+  sd_server_image = "ghcr.io/mostlygeek/llama-swap:unified-vulkan@sha256:7631012e1ca583197a3404b16a27b80d1950212ec5fabb5934afcf3dffc7a976"
 
   # Quants verified to exist in these repos. Each is pulled on first use by
-  # llama-server's -hf flag and cached on the PVC, so nothing has to be staged by hand.
+  # llama-server's -hf flag and cached on the sd-models PVC (HF_HOME), so nothing has
+  # to be staged by hand.
   # Sized for the 24 GB Arc Pro B60; llama-swap keeps one loaded at a time.
   llama_models = {
     # General chat / instructions. Dense 27B (Aug 2026); UD-Q4_K_XL is 16.35 GiB,
@@ -41,6 +53,17 @@ locals {
       repo = "unsloth/Qwen3.5-9B-GGUF:Q6_K"
       ctx  = 32768
       args = ["--reasoning off"]
+    }
+    # Qwen3.6 35B-A3B (Apr 2026): MoE with ~3B active parameters, so it generates far
+    # faster than the dense 27B while carrying more total knowledge. UD-Q4_K_S is
+    # 19.46 GiB; the XL/M quants (~20.7 GiB) leave too little of the 24 GB for KV cache
+    # and compute buffers. 32K context is cheap here: only 10 of its 40 layers are
+    # full attention (the rest Gated DeltaNet), so the KV cache is ~0.6 GiB.
+    # Qwen4-35B-A3B (Dec 2026) was skipped: its smallest Q4 is ~32 GiB.
+    "qwen3.6-35b-a3b" = {
+      repo = "unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_S"
+      ctx  = 32768
+      args = []
     }
     # Gemma 4 26B-A4B: MoE with ~4B active parameters per token, so it generates
     # much faster than the dense 27B on this card. UD-Q4_K_XL is 15.84 GiB. Used for
@@ -86,8 +109,19 @@ locals {
   ))
 }
 
-# Weights for the qwen-image-2.1-turbo model. Predates llama-swap hosting sd-server
-# (it belonged to a standalone stable-diffusion deployment), hence the name/label.
+# Node-local store for every model llama-swap serves: the qwen-image-2.1-turbo weights
+# at the top level, and the chat GGUFs in the Hugging Face cache under huggingface/
+# (HF_HOME). openebs-hostpath puts it in /var/openebs/local on the GPU node's SSD,
+# which reads at ~1.5 GB/s against the ~117 MB/s of the NFS share the chat models
+# used to load from - a 20 GB model now loads in ~15 s instead of ~3 min, on pod
+# start and on every swap between models.
+#
+# The 20Gi request is nominal: hostpath volumes are not size-limited (the store holds
+# ~75 GB as of 2026-12-05) and the storage class does not allow expansion, so the
+# real limit is free space on the node's /var.
+#
+# Predates llama-swap hosting sd-server (it belonged to a standalone stable-diffusion
+# deployment), hence the name/label.
 resource "kubernetes_persistent_volume_claim_v1" "sd_models_pvc" {
   metadata {
     name      = "sd-models"
@@ -98,7 +132,7 @@ resource "kubernetes_persistent_volume_claim_v1" "sd_models_pvc" {
   }
 
   spec {
-    access_modes = ["ReadWriteOnce"]
+    access_modes       = ["ReadWriteOnce"]
     storage_class_name = "openebs-hostpath"
     resources {
       requests = {
@@ -164,7 +198,8 @@ resource "kubernetes_config_map_v1" "llama_swap_config" {
         # evict a model still serving one until that model drains - so a chat and an
         # image request arriving together are served one after the other instead of
         # both trying to fit in VRAM. That is what lets the weights live on the GPU
-        # (no --offload-to-cpu). sd-server ships in the unified-vulkan image.
+        # (no --offload-to-cpu). sd-server is copied in by the copy-sd-server init
+        # container (see local.sd_server_image).
         "qwen-image-2.1-turbo" = {
           proxy = "http://127.0.0.1:$${PORT}"
           # sd-server has no /health; /v1/models answers once the model is loaded.
@@ -252,20 +287,31 @@ resource "kubernetes_deployment" "llama_swap" {
           }
         }
 
+        # The binary behind the image's /app/sd-server stub (see local.sd_server_image).
+        init_container {
+          name    = "copy-sd-server"
+          image   = local.sd_server_image
+          command = ["cp", "/usr/local/bin/sd-server", "/sd.cpp/bin/sd-server"]
+
+          volume_mount {
+            name       = "sd-cpp"
+            mount_path = "/sd.cpp/bin"
+          }
+        }
+
         container {
           name  = "llama-swap"
           image = local.llama_image
 
-          # run.sh turns LLAMA_SWAP_* into flags; point it at the mounted config
-          # rather than the example baked into the image.
-          env {
-            name  = "LLAMA_SWAP_CONFIG"
-            value = "/etc/llama-swap/config/config.yaml"
-          }
-          # Keep -hf downloads on the PVC instead of the container filesystem.
+          # The image's entrypoint points -config at the example baked into /app;
+          # use the mounted one instead.
+          command = ["/app/llama-swap"]
+          args    = ["-config", "/etc/llama-swap/config/config.yaml", "-watch-config"]
+
+          # -hf downloads land in (and load from) the HF cache on the sd-models PVC.
           env {
             name  = "HF_HOME"
-            value = "/cache/huggingface"
+            value = "/models/huggingface"
           }
 
           port {
@@ -290,13 +336,19 @@ resource "kubernetes_deployment" "llama_swap" {
             mount_path = "/etc/llama-swap/config"
           }
           volume_mount {
-            name       = "cache"
-            mount_path = "/cache"
-          }
-          volume_mount {
             name       = "sd-models"
             mount_path = "/models"
           }
+          volume_mount {
+            name       = "sd-cpp"
+            mount_path = "/sd.cpp/bin"
+            read_only  = true
+          }
+        }
+
+        volume {
+          name = "sd-cpp"
+          empty_dir {}
         }
 
         volume {
@@ -310,16 +362,6 @@ resource "kubernetes_deployment" "llama_swap" {
           name = "config"
           config_map {
             name = kubernetes_config_map_v1.llama_swap_config.metadata[0].name
-          }
-        }
-        volume {
-          name = "cache"
-          persistent_volume_claim {
-            # Reuses the NFS cache ollama was using. Reads top out at ~117 MB/s (the
-            # 1 GbE link), so a cold load of the 16 GB 27B takes ~150 s before the
-            # first token - on pod start and on every swap between models. Node-local
-            # storage (~2.5 GB/s) would fix that once the node has the disk space.
-            claim_name = kubernetes_persistent_volume_claim.ollama_pvc.metadata.0.name
           }
         }
       }

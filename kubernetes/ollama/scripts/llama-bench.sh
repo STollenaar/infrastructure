@@ -36,5 +36,6 @@ for repo in "${repos[@]}"; do
   echo
   echo "== $repo  (pp$P / tg$N, $R reps)"
   # HF_HOME comes from the container env, so -hf resolves to the cached GGUF.
-  k llama-bench -hf "$repo" -ngl 999 -p "$P" -n "$N" -r "$R" -o md
+  # The :vulkan image has no llama-bench binary; it is a subcommand of `llama`.
+  k llama bench -hf "$repo" -ngl 999 -p "$P" -n "$N" -r "$R" -o md
 done
