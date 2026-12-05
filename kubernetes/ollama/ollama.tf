@@ -31,9 +31,11 @@ resource "kubernetes_persistent_volume_claim" "ollama_pvc" {
 #
 # Scaled to 0 rather than deleted so this is one line away from coming back while the
 # llama.cpp path is still unproven. It must stay at 0 whenever llama-swap is running:
-# both mount the same ReadWriteOnce cache PVC, and both would claim a gpu.intel.com/xe
-# slot. Note the image here is the ECR ollama-intel build (ollama/ollama plus
-# mesa-vulkan-drivers) - stock ollama/ollama cannot see an Intel GPU at all.
+# both would load models into the same 24 GB card. (llama-swap no longer mounts the
+# ollama-cache PVC - it loads from the node-local sd-models PVC - so the cache is
+# ollama's alone again.) Note the image here is the ECR ollama-intel build
+# (ollama/ollama plus mesa-vulkan-drivers) - stock ollama/ollama cannot see an Intel
+# GPU at all.
 resource "kubernetes_deployment" "ollama" {
   metadata {
     name      = "ollama"
