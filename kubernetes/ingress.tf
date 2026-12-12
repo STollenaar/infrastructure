@@ -24,7 +24,7 @@ resource "helm_release" "nginx_ingress" {
 
   chart       = "nginx-ingress"
   repository  = "https://helm.nginx.com/stable"
-  version     = "2.9.1"
+  version     = "2.9.2"
   max_history = 5
 
   values = [templatefile("${path.module}/conf/nginx-ingress-values.yaml", {
