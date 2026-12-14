@@ -2,15 +2,19 @@
 """heating-agent: watches thermostat electricity use in Home Assistant and adjusts
 heating, taking the weather forecast into account.
 
-Each room has a comfort target (ROOM_TARGETS); the agent keeps setpoints within
-TARGET_BAND_C of it. With AUTO_APPLY on, vetted changes are made straight away and
+Each room has a comfort target; the agent keeps setpoints within TARGET_BAND_C of
+it. ROOM_TARGETS gives the starting targets. Setting a thermostat by hand (in HA or
+on the wall) makes that setpoint the room's new target; it is kept in the state
+file and only replaced by another manual change or by changing that room's value
+in ROOM_TARGETS. With AUTO_APPLY on, vetted changes are made straight away and
 reported afterwards on the phone and in HA's notification bell. With it off, every
 batch goes to the phone as an actionable notification (Apply / Skip) and only
 Apply changes a thermostat; unanswered proposals expire.
 
 Turning heat on and off is left to the HA schedule automations, except that heat
-may be turned on during a cold snap. A setpoint changed by hand (or by anything
-other than the agent) is left alone for MANUAL_HOLD_HOURS.
+may be turned on during a cold snap. After a manual change the agent also leaves
+that thermostat alone for MANUAL_HOLD_HOURS, so it does not set back the value you
+just chose.
 
 Flow
   1. Every SCAN_INTERVAL_HOURS (outside QUIET_HOURS) the agent collects:
@@ -106,13 +110,14 @@ MAX_SETPOINT = float(env("MAX_SETPOINT", "23"))
 COLD_THRESHOLD_C = float(env("COLD_THRESHOLD_C", "-12"))  # forecast low that counts as a cold snap
 COLD_LOOKAHEAD_HOURS = int(env("COLD_LOOKAHEAD_HOURS", "36"))
 COLD_MIN_SETPOINT = float(env("COLD_MIN_SETPOINT", "17"))  # floor while a cold snap is forecast
-# Comfort target per thermostat, e.g. {"climate.x": 20}. Setpoints stay within
-# TARGET_BAND_C of it; rooms without a target only get the range above.
+# Starting comfort target per thermostat, e.g. {"climate.x": 20}. Setpoints stay
+# within TARGET_BAND_C of the target; a manual change replaces it (see sync_targets).
+# Rooms without a target only get the range above until one is set by hand.
 ROOM_TARGETS: dict[str, float] = {k: float(v) for k, v in json.loads(env("ROOM_TARGETS", "{}")).items()}
 TARGET_BAND_C = float(env("TARGET_BAND_C", "1"))
 # true: apply vetted changes right away and report them. false: wait for Apply.
 AUTO_APPLY = env("AUTO_APPLY", "false").strip().lower() in ("1", "true", "yes", "on")
-# A setpoint someone else changed is not touched for this long.
+# After a manual change, the thermostat is not touched for this long.
 MANUAL_HOLD_HOURS = float(env("MANUAL_HOLD_HOURS", "4"))
 
 PORT = int(env("PORT", "8080"))
@@ -155,6 +160,8 @@ def load_state() -> dict:
     data.setdefault("last_snapshot", None)
     data.setdefault("seen_setpoints", {})  # entity -> setpoint at the last scan or agent change
     data.setdefault("holds", {})  # entity -> epoch seconds until which it is left alone
+    data.setdefault("targets", {})  # entity -> current comfort target (C)
+    data.setdefault("target_seeds", {})  # entity -> ROOM_TARGETS value the target was last reset to
     return data
 
 
@@ -315,7 +322,6 @@ def discover_thermostats(states: list[dict]) -> list[dict]:
                 "hvac_action": a.get("hvac_action"),
                 "current_temperature": a.get("current_temperature"),
                 "setpoint": a.get("temperature"),
-                "target_setpoint": ROOM_TARGETS.get(eid),
                 "heating_demand_pct": a.get("pi_heating_demand"),
                 "humidity_pct": (by_id.get(humidity_sensor) or {}).get("state") if humidity_sensor else None,
                 "heater_watts": float(HEATER_WATTS.get(eid, DEFAULT_HEATER_WATTS)),
@@ -529,27 +535,58 @@ def collect() -> dict:
     }
     for t in thermostats:
         t.pop("demand_sensor", None)
-    mark_manual_changes(thermostats)
+    sync_targets(thermostats)
     return snapshot
 
 
-def mark_manual_changes(thermostats: list[dict]) -> None:
-    """A setpoint that moved since the agent last saw it, without the agent moving
-    it, was changed by hand or by another automation: leave that room alone for
-    MANUAL_HOLD_HOURS so the agent does not undo it."""
+def sync_targets(thermostats: list[dict]) -> None:
+    """Works out each room's target and fills in target_setpoint / manual_hold.
+
+    ROOM_TARGETS seeds the targets, and a changed ROOM_TARGETS value resets that
+    room. A setpoint that moved since the agent last saw it, without the agent
+    moving it, was set by hand (or by another automation): that setpoint becomes
+    the room's new target, and the room is left alone for MANUAL_HOLD_HOURS."""
     now = time.time()
+    adopted = []
     with state_lock:
         seen, holds = STATE["seen_setpoints"], STATE["holds"]
+        targets, seeds = STATE["targets"], STATE["target_seeds"]
+        for eid, value in ROOM_TARGETS.items():
+            if seeds.get(eid) != value:
+                targets[eid] = value
+                seeds[eid] = value
         for t in thermostats:
             eid, sp = t["entity_id"], t["setpoint"]
             prev = seen.get(eid)
             if prev is not None and sp is not None and abs(float(sp) - float(prev)) >= 0.5:
+                new = round(float(sp) * 2) / 2
+                old = targets.get(eid)
+                targets[eid] = new
                 holds[eid] = now + MANUAL_HOLD_HOURS * 3600
-                log(f"{eid}: setpoint changed outside the agent ({prev} -> {sp}), hands off for {MANUAL_HOLD_HOURS:g}h")
+                log(f"{eid}: setpoint changed by hand ({prev} -> {sp}); new target {new:g} C (was {old}), hands off for {MANUAL_HOLD_HOURS:g}h")
+                adopted.append(f"{t['room']}: {new:g} C" + (f" (was {old:g} C)" if old is not None else ""))
             if sp is not None:
                 seen[eid] = sp
+            t["target_setpoint"] = targets.get(eid)
             t["manual_hold"] = holds.get(eid, 0) > now
         save_state()
+    if adopted:
+        notify("\n".join(adopted), title="Heating targets updated")
+        ha_notice(
+            f"{NOTIFY_TAG}-targets",
+            "Heating targets updated",
+            "You changed these thermostats, so the agent now keeps them around:\n"
+            + "\n".join(f"- {a}" for a in adopted),
+        )
+
+
+def targets_line(snapshot: dict) -> str:
+    parts = [
+        f"{t['room']} {t['target_setpoint']:g}" + (" (hands off)" if t.get("manual_hold") else "")
+        for t in snapshot["thermostats"]
+        if t.get("target_setpoint") is not None
+    ]
+    return "Targets (C): " + ", ".join(parts) if parts else ""
 
 
 # ---------------------------------------------------------------- LLM
@@ -590,7 +627,8 @@ homeowner made on your earlier proposals.
 
 Your job: make the heating cheaper without making the home uncomfortable, and protect
 the home when it gets very cold.
-- Comfort targets: each thermostat has a target_setpoint chosen by the homeowner.
+- Comfort targets: each thermostat has a target_setpoint chosen by the homeowner
+  (in the config, or by setting the thermostat by hand).
   Keep every setpoint within {TARGET_BAND_C:g} C of its target: a small setback (target
   minus up to {TARGET_BAND_C:g} C) on mild days or when a room is clearly not needed, a
   small boost (up to target plus {TARGET_BAND_C:g} C) ahead of very cold or windy weather.
@@ -779,7 +817,7 @@ def scan(reason: str) -> str:
             c = w["coldest_next_hours"]
             cold_line = f"Coldest in next {c['hours']}h: {c['temperature']} C at {c['time'][11:16]}" + (" (cold snap)" if w["cold_snap"] else "")
         report = "\n".join(
-            [f"Heating report {snapshot['time']}", result.get("summary", ""), cold_line]
+            [f"Heating report {snapshot['time']}", result.get("summary", ""), cold_line, targets_line(snapshot)]
             + [f"- {o}" for o in result.get("observations", [])]
             + ([f"Not proposed (guardrails): {'; '.join(dropped)}"] if dropped else [])
         )
