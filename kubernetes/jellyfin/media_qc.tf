@@ -300,7 +300,7 @@ resource "kubernetes_job_v1" "media_qc_backfill" {
         restart_policy = "OnFailure"
         container {
           name  = "backfill"
-          image = "curlimages/curl:8.23.0"
+          image = "curlimages/curl:8.24.0"
           # The service installs its packages on start, so give it a few minutes.
           args = [
             "-fsS", "--retry", "30", "--retry-delay", "10", "--retry-all-errors",
