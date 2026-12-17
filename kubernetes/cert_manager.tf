@@ -10,7 +10,7 @@ resource "kubernetes_namespace" "cert_manager" {
 resource "helm_release" "cert_manager" {
   name        = "cert-manager"
   chart       = "cert-manager"
-  version     = "v1.21.3"
+  version     = "v1.22.0"
   repository  = "https://charts.jetstack.io"
   namespace   = kubernetes_namespace.cert_manager.id
   wait        = false
