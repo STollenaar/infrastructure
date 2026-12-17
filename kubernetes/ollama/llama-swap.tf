@@ -60,10 +60,18 @@ locals {
     # and compute buffers. 32K context is cheap here: only 10 of its 40 layers are
     # full attention (the rest Gated DeltaNet), so the KV cache is ~0.6 GiB.
     # Qwen4-35B-A3B (Dec 2026) was skipped: its smallest Q4 is ~32 GiB.
+    # vision = true loads its projector (mmproj, 0.84 GiB) so it can read images,
+    # e.g. the pictures in PDFs from the LiteLLM playground. The projector runs on
+    # the GPU: with --no-mmproj-offload it ran on the node's 3 CPU cores and took
+    # ~65 s per PDF page (vs a few seconds on the GPU). It brings this model to
+    # ~20.3 GiB of weights, close to the larger quants that did not fit; if it
+    # fails to load or runs out of memory on images, put --no-mmproj-offload back
+    # in args (slow but small) or lower ctx.
     "qwen3.6-35b-a3b" = {
-      repo = "unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_S"
-      ctx  = 32768
-      args = []
+      repo   = "unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_S"
+      ctx    = 32768
+      args   = []
+      vision = true
     }
     # Gemma 4 26B-A4B: MoE with ~4B active parameters per token, so it generates
     # much faster than the dense 27B on this card. UD-Q4_K_XL is 15.84 GiB. Used for

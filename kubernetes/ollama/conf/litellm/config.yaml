@@ -51,12 +51,14 @@ model_list:
   # dense 27B. Recommended sampling (send per request): thinking temperature=1.0,
   # top_p=0.95, top_k=20, presence_penalty=1.5.
   # Measured: ~840 tok/s prompt, ~71 tok/s generation.
+  # Takes images too: llama-swap loads its vision projector on the GPU.
   - model_name: qwen3.6-35b-a3b
     litellm_params:
       model: openai/qwen3.6-35b-a3b
       api_base: os.environ/LLAMA_SWAP_BASE_URL
       api_key: "none"
     model_info:
+      supports_vision: true
       input_cost_per_token: 8.5e-9
       output_cost_per_token: 9.9e-8
 
