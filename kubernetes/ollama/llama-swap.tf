@@ -24,16 +24,10 @@
 # ICD (intel_icd.json), so this still needs no custom image. After bumping the image,
 # check that the ggml_vulkan device line still says "int dot: 1".
 
+# Image references stay inline in the container blocks below (not in locals) so that
+# Renovate's terraform manager can find and update them.
+
 locals {
-  # llama-swap v279 on llama.cpp b13004. Pinned by digest: the :vulkan tag moves.
-  llama_image = "ghcr.io/mostlygeek/llama-swap:v279-vulkan-b13004@sha256:ffc32a1ec7866b296bd6388cbeaf8ac49f77cd8380d55664e99ab07e55699eba"
-
-  # :vulkan ships /app/sd-server only as a stub that execs /sd.cpp/bin/sd-server, so
-  # the binary comes from the unified image that ran image generation here before,
-  # copied in by an init container. It is built on Ubuntu 24.04 and needs only libc,
-  # libstdc++, libgomp and libvulkan, all of which the 26.04 image has.
-  sd_server_image = "ghcr.io/mostlygeek/llama-swap:unified-vulkan@sha256:7631012e1ca583197a3404b16a27b80d1950212ec5fabb5934afcf3dffc7a976"
-
   # Quants verified to exist in these repos. Each is pulled on first use by
   # llama-server's -hf flag and cached on the sd-models PVC (HF_HOME), so nothing has
   # to be staged by hand.
@@ -207,7 +201,7 @@ resource "kubernetes_config_map_v1" "llama_swap_config" {
         # image request arriving together are served one after the other instead of
         # both trying to fit in VRAM. That is what lets the weights live on the GPU
         # (no --offload-to-cpu). sd-server is copied in by the copy-sd-server init
-        # container (see local.sd_server_image).
+        # container (see below).
         "qwen-image-2.1-turbo" = {
           proxy = "http://127.0.0.1:$${PORT}"
           # sd-server has no /health; /v1/models answers once the model is loaded.
@@ -295,10 +289,14 @@ resource "kubernetes_deployment" "llama_swap" {
           }
         }
 
-        # The binary behind the image's /app/sd-server stub (see local.sd_server_image).
+        # The binary behind the image's /app/sd-server stub. :vulkan ships
+        # /app/sd-server only as a stub that execs /sd.cpp/bin/sd-server, so the
+        # binary comes from the unified image that ran image generation here before.
+        # It is built on Ubuntu 24.04 and needs only libc, libstdc++, libgomp and
+        # libvulkan, all of which the 26.04 image has.
         init_container {
           name    = "copy-sd-server"
-          image   = local.sd_server_image
+          image   = "ghcr.io/mostlygeek/llama-swap:unified-vulkan@sha256:7631012e1ca583197a3404b16a27b80d1950212ec5fabb5934afcf3dffc7a976"
           command = ["cp", "/usr/local/bin/sd-server", "/sd.cpp/bin/sd-server"]
 
           volume_mount {
@@ -308,8 +306,9 @@ resource "kubernetes_deployment" "llama_swap" {
         }
 
         container {
-          name  = "llama-swap"
-          image = local.llama_image
+          name = "llama-swap"
+          # llama-swap v279 on llama.cpp b13004. Pinned by digest: the :vulkan tag moves.
+          image = "ghcr.io/mostlygeek/llama-swap:v279-vulkan-b13004@sha256:ffc32a1ec7866b296bd6388cbeaf8ac49f77cd8380d55664e99ab07e55699eba"
 
           # The image's entrypoint points -config at the example baked into /app;
           # use the mounted one instead.
