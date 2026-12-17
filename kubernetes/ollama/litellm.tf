@@ -7,7 +7,7 @@ resource "kubernetes_config_map" "litellm_config" {
     }
   }
   data = {
-    "config.yaml" = file("${path.module}/conf/litellm/config.yaml")
+    "config.yaml"      = file("${path.module}/conf/litellm/config.yaml")
   }
 }
 
@@ -169,6 +169,10 @@ resource "kubernetes_manifest" "litellm_virtualserver" {
         "send-timeout" = "600s"
         # Pass streamed tokens straight through instead of collecting them first.
         buffering = false
+        # nginx's 1m default rejected PDF uploads from the playground with a 413:
+        # files are sent base64-encoded inside the JSON body (+33%), so an 8.9 MB
+        # PDF arrived as 11.8 MB.
+        "client-max-body-size" = "100m"
       }]
       routes = [{
         path = "/"
