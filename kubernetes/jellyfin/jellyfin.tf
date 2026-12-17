@@ -86,7 +86,7 @@ resource "kubernetes_deployment" "jellyfin" {
           name = "epg"
           # iptv-org/epg publishes no version tags, only master. The digest pins the
           # build; Renovate updates it in the "terraform providers" PR.
-          image = "ghcr.io/iptv-org/epg:master@sha256:d3e33b558b29ec273db3f245ad60f163475f97d1ecc8687abd9066ce40ecd6c7"
+          image = "ghcr.io/iptv-org/epg:master@sha256:febae4c3454a33d8568b99fa268456defc1b79b3ccf847fe61f2b48cade8f285"
           port {
             name           = "epg"
             container_port = 3000
