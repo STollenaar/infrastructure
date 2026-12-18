@@ -29,3 +29,19 @@ data "aws_ssm_parameter" "media_qc_notify_webhook_url" {
 data "aws_ssm_parameter" "media_qc_api_key" {
   name = "/ollama/media_qc_api_key"
 }
+
+data "aws_ssm_parameter" "radarr_api_key" {
+  name = "/jellyfin/radarr/api_key"
+}
+
+data "aws_ssm_parameter" "sonarr_api_key" {
+  name = "/jellyfin/sonarr/api_key"
+}
+
+data "aws_ssm_parameter" "qbittorrent_password" {
+  name = "/jellyfin/qbittorrent/password"
+}
+
+data "aws_ssm_parameter" "postgres_password" {
+  name = "/jellyfin/postgres/password"
+}

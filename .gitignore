@@ -7,3 +7,28 @@ talos/talos-iso-cgi.yaml
 talos/talos-e5t-zk5.yaml
 talos/talos-7zr-i5q.yaml
 **/__pycache__/
+
+# Secrets and credential material. This repo is public; anything committed is leaked.
+.env
+.env.*
+*.env
+!*.env.example
+*credentials*.json
+*-key.json
+*sa-key*.json
+kubeconfig*
+*.kubeconfig
+*.key
+*.pem
+*.p12
+*.pfx
+*-unencrypted.*
+*-decrypted.*
+
+# Terraform inputs/outputs that can carry secrets
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log

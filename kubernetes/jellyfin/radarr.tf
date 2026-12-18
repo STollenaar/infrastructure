@@ -62,6 +62,15 @@ resource "kubernetes_deployment" "radarr" {
               name = kubernetes_config_map.radarr_env.metadata.0.name
             }
           }
+          env {
+            name = "RADARR__POSTGRES__PASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
+          }
           port {
             container_port = 7878
           }
@@ -231,8 +240,13 @@ resource "kubernetes_job_v1" "radarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'radarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres radarr-main"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
         container {
@@ -243,8 +257,13 @@ resource "kubernetes_job_v1" "radarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'radarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres radarr-logs"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
       }

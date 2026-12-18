@@ -15,8 +15,11 @@ resource "kubernetes_manifest" "cnpg_cluster" {
         name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
       }
       enableSuperuserAccess = true
+      # enablePodMonitor is deprecated in CNPG and its generated PodMonitor
+      # can't carry the `release` label Prometheus selects on, so it was never
+      # scraped. kubernetes_manifest.postgres_pod_monitor replaces it.
       monitoring = {
-        enablePodMonitor = true
+        enablePodMonitor = false
       }
       storage = {
         storageClass = "nfs-csi-main"
@@ -56,7 +59,7 @@ resource "kubernetes_secret_v1" "postgres_superuser" {
 
   data = {
     username = "postgres"
-    password = "password"
+    password = data.aws_ssm_parameter.postgres_password.value
   }
 }
 
@@ -131,4 +134,138 @@ resource "kubernetes_manifest" "postgres_daily_full_backup" {
       suspend   = false
     }
   }
+}
+
+# Ingress allow-list for the CNPG instance pods. Anything not listed here
+# (other namespaces, unrelated pods in this namespace) can no longer reach
+# 5432. Kubelet probes come from the host and are always allowed by Cilium.
+resource "kubernetes_network_policy_v1" "postgres" {
+  metadata {
+    name      = "postgres-ingress"
+    namespace = kubernetes_namespace.jellyfin.id
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "cnpg.io/cluster" = "postgres"
+        "cnpg.io/podRole" = "instance"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    # Apps and their database bootstrap jobs.
+    ingress {
+      from {
+        pod_selector {
+          match_expressions {
+            key      = "app"
+            operator = "In"
+            values = [
+              "bazarr", "bazarr-init",
+              "media-qc",
+              "prowlarr", "prowlarr-init",
+              "radarr", "radarr-init",
+              "sonarr", "sonarr-init",
+            ]
+          }
+        }
+      }
+      ports {
+        port     = "5432"
+        protocol = "TCP"
+      }
+    }
+
+    # Instance-to-instance (replication / status) if the cluster is scaled up.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = {
+            "cnpg.io/cluster" = "postgres"
+          }
+        }
+      }
+      ports {
+        port     = "5432"
+        protocol = "TCP"
+      }
+      ports {
+        port     = "8000"
+        protocol = "TCP"
+      }
+    }
+
+    # CNPG operator polls the instance manager status endpoint and triggers backups.
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "cnpg-system"
+          }
+        }
+        pod_selector {
+          match_labels = {
+            "app.kubernetes.io/name" = "cloudnative-pg"
+          }
+        }
+      }
+      ports {
+        port     = "8000"
+        protocol = "TCP"
+      }
+    }
+
+    # Metrics exporter, scraped via kubernetes_manifest.postgres_pod_monitor.
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "monitoring"
+          }
+        }
+        pod_selector {
+          match_labels = {
+            "app.kubernetes.io/name" = "prometheus"
+          }
+        }
+      }
+      ports {
+        port     = "9187"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
+# Scrape the CNPG metrics exporter (port `metrics`, 9187). The `release` label
+# is what the kube-prometheus-stack Prometheus selects PodMonitors on.
+resource "kubernetes_manifest" "postgres_pod_monitor" {
+  manifest = {
+    apiVersion = "monitoring.coreos.com/v1"
+    kind       = "PodMonitor"
+    metadata = {
+      name      = "postgres-metrics"
+      namespace = kubernetes_namespace.jellyfin.id
+      labels = {
+        release           = "prometheus-operator"
+        "cnpg.io/cluster" = "postgres"
+      }
+    }
+    spec = {
+      selector = {
+        matchLabels = {
+          "cnpg.io/cluster" = "postgres"
+          "cnpg.io/podRole" = "instance"
+        }
+      }
+      podMetricsEndpoints = [
+        {
+          port = "metrics"
+        }
+      ]
+    }
+  }
+
+  depends_on = [kubernetes_manifest.cnpg_cluster]
 }

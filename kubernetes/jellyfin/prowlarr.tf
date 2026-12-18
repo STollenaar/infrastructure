@@ -64,6 +64,15 @@ resource "kubernetes_deployment" "prowlarr" {
               name = kubernetes_config_map.prowlarr_env.metadata.0.name
             }
           }
+          env {
+            name = "PROWLARR__POSTGRES__PASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
+          }
           port {
             container_port = 9696
           }
@@ -196,8 +205,13 @@ resource "kubernetes_job_v1" "prowlarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'prowlarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres prowlarr-main"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
         container {
@@ -208,8 +222,13 @@ resource "kubernetes_job_v1" "prowlarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'prowlarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres prowlarr-logs"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
       }

@@ -38,6 +38,15 @@ resource "kubernetes_deployment" "bazarr" {
               name = kubernetes_config_map.bazarr_env.metadata.0.name
             }
           }
+          env {
+            name = "POSTGRES_PASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
+          }
 
           volume_mount {
             name       = "config"
@@ -100,7 +109,6 @@ resource "kubernetes_config_map" "bazarr_env" {
     POSTGRES_PORT     = "5432"
     POSTGRES_DATABASE = "bazarr-main"
     POSTGRES_USERNAME = "postgres"
-    POSTGRES_PASSWORD = "password"
   }
 }
 
@@ -130,8 +138,13 @@ resource "kubernetes_job_v1" "bazarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'bazarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres bazarr-main"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
       }

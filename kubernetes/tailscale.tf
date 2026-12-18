@@ -1,11 +1,14 @@
 resource "kubernetes_namespace" "tailscale" {
   metadata {
     name = "tailscale"
+    # Only the operator (with its in-process API server proxy) runs here, and
+    # it passes baseline. Tailscale Ingress/LoadBalancer/Connector/ProxyGroup
+    # proxies are created in this namespace with a privileged sysctl init
+    # container: if you add one, go back to "privileged" for enforce.
     labels = {
-      "pod-security.kubernetes.io/enforce" = "privileged"
-      "pod-security.kubernetes.io/audit"   = "privileged"
-      "pod-security.kubernetes.io/warn"    = "privileged"
-
+      "pod-security.kubernetes.io/enforce" = "baseline"
+      "pod-security.kubernetes.io/audit"   = "baseline"
+      "pod-security.kubernetes.io/warn"    = "baseline"
     }
   }
 }

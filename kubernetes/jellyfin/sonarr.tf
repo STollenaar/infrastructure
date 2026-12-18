@@ -59,6 +59,15 @@ resource "kubernetes_deployment" "sonarr" {
               name = kubernetes_config_map.sonarr_env.metadata.0.name
             }
           }
+          env {
+            name = "SONARR__POSTGRES__PASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
+          }
           port {
             container_port = 8989
           }
@@ -228,8 +237,13 @@ resource "kubernetes_job_v1" "sonarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'sonarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres sonarr-main"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
         container {
@@ -240,8 +254,13 @@ resource "kubernetes_job_v1" "sonarr_init" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'sonarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres sonarr-logs"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
       }

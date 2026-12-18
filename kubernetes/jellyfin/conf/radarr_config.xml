@@ -7,7 +7,7 @@
     <SslPort>9898</SslPort>
     <EnableSsl>False</EnableSsl>
     <LaunchBrowser>True</LaunchBrowser>
-    <ApiKey>2a5a773b3637437394c29ae7a58ea311</ApiKey>
+    <ApiKey></ApiKey>
     <AuthenticationMethod>Forms</AuthenticationMethod>
     <AuthenticationRequired>DisabledForLocalAddresses</AuthenticationRequired>
     <Branch>master</Branch>
@@ -16,7 +16,7 @@
     <InstanceName>Radarr</InstanceName>
     <AnalyticsEnabled>False</AnalyticsEnabled>
     <PostgresUser>postgres</PostgresUser>
-    <PostgresPassword>password</PostgresPassword>
+    <PostgresPassword></PostgresPassword>
     <PostgresPort>5432</PostgresPort>
     <PostgresHost>${postgres_host}</PostgresHost>
     <PostgresMainDb>radarr-main</PostgresMainDb>

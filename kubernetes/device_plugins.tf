@@ -44,8 +44,10 @@ resource "kubernetes_daemonset" "generic_device_plugin" {
         }
 
         container {
-          name  = "generic-device-plugin"
-          image = "squat/generic-device-plugin"
+          name = "generic-device-plugin"
+          # Upstream publishes commit-SHA tags only and `latest` moves. Pinned to the
+          # build that was running on 2026-12-18, plus its index digest.
+          image = "squat/generic-device-plugin:0ae0011@sha256:6fd8023741b24c0302a97153605ff77f4d55535a4b5a8b0c8502b208e8310525"
 
           args = [
             "--device",

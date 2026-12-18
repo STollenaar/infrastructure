@@ -57,8 +57,13 @@ resource "kubernetes_deployment" "media_qc" {
             "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'media_qc'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres media_qc"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
 
@@ -79,8 +84,17 @@ resource "kubernetes_deployment" "media_qc" {
             value = local.timezone
           }
           env {
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
+          }
+          env {
             name  = "DATABASE_URL"
-            value = "postgresql://postgres:password@postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local:5432/media_qc"
+            value = "postgresql://postgres:$(PGPASSWORD)@postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local:5432/media_qc"
           }
           env {
             name  = "RADARR_URL"

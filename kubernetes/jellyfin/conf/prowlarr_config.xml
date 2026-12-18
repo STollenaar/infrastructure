@@ -4,7 +4,7 @@
     <SslPort>6969</SslPort>
     <EnableSsl>False</EnableSsl>
     <LaunchBrowser>True</LaunchBrowser>
-    <ApiKey>eaecfbed51d34ae495324dc630a15945</ApiKey>
+    <ApiKey></ApiKey>
     <AuthenticationMethod>Forms</AuthenticationMethod>
     <AuthenticationRequired>DisabledForLocalAddresses</AuthenticationRequired>
     <Branch>develop</Branch>
@@ -16,7 +16,7 @@
     <UpdateMechanism>Docker</UpdateMechanism>
     <AnalyticsEnabled>False</AnalyticsEnabled>
     <PostgresUser>postgres</PostgresUser>
-    <PostgresPassword>password</PostgresPassword>
+    <PostgresPassword></PostgresPassword>
     <PostgresPort>5432</PostgresPort>
     <PostgresHost>${postgres_host}</PostgresHost>
     <PostgresMainDb>prowlarr-main</PostgresMainDb>

@@ -4,7 +4,7 @@
     <SslPort>9898</SslPort>
     <EnableSsl>False</EnableSsl>
     <LaunchBrowser>True</LaunchBrowser>
-    <ApiKey>12f9f7355eb74ec0956077c054bc9145</ApiKey>
+    <ApiKey></ApiKey>
     <AuthenticationMethod>Forms</AuthenticationMethod>
     <AuthenticationRequired>DisabledForLocalAddresses</AuthenticationRequired>
     <Branch>main</Branch>
@@ -15,7 +15,7 @@
     <InstanceName>Sonarr</InstanceName>
     <UpdateMechanism>Docker</UpdateMechanism>
     <PostgresUser>postgres</PostgresUser>
-    <PostgresPassword>password</PostgresPassword>
+    <PostgresPassword></PostgresPassword>
     <PostgresPort>5432</PostgresPort>
     <PostgresHost>${postgres_host}</PostgresHost>
     <PostgresMainDb>sonarr-main</PostgresMainDb>
