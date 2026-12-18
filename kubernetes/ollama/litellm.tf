@@ -7,7 +7,7 @@ resource "kubernetes_config_map" "litellm_config" {
     }
   }
   data = {
-    "config.yaml"      = file("${path.module}/conf/litellm/config.yaml")
+    "config.yaml" = file("${path.module}/conf/litellm/config.yaml")
   }
 }
 
@@ -48,8 +48,13 @@ resource "kubernetes_deployment" "litellm" {
             "psql -h postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'litellm'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local -U postgres litellm"
           ]
           env {
-            name  = "PGPASSWORD"
-            value = "password"
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
         }
 
@@ -75,12 +80,26 @@ resource "kubernetes_deployment" "litellm" {
             value = "http://${kubernetes_service.ollama.metadata.0.name}.${kubernetes_namespace.ollama.id}.svc.cluster.local:11434"
           }
           env {
-            name  = "LITELLM_MASTER_KEY"
-            value = "password"
+            name = "LITELLM_MASTER_KEY"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.litellm_credentials.metadata.0.name
+                key  = "password"
+              }
+            }
+          }
+          env {
+            name = "PGPASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                key  = "password"
+              }
+            }
           }
           env {
             name  = "DATABASE_URL"
-            value = "postgresql://postgres:password@postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local:5432/litellm"
+            value = "postgresql://postgres:$(PGPASSWORD)@postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local:5432/litellm"
           }
           env {
             name  = "STORE_MODEL_IN_DB"
@@ -181,5 +200,18 @@ resource "kubernetes_manifest" "litellm_virtualserver" {
         }
       }]
     }
+  }
+}
+
+resource "kubernetes_secret_v1" "litellm_credentials" {
+  metadata {
+    name      = "litellm-credentials"
+    namespace = kubernetes_namespace.ollama.id
+  }
+
+  type = "kubernetes.io/basic-auth"
+
+  data = {
+    password = data.aws_ssm_parameter.admin_password.value
   }
 }

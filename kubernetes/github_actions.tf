@@ -7,10 +7,13 @@ resource "kubernetes_namespace_v1" "github_actions_runner" {
     name = "github-arc"
 
     labels = {
-      "cmstate.spicedelver.me"             = "opt-out"
-      "pod-security.kubernetes.io/enforce" = "privileged"
-      "pod-security.kubernetes.io/audit"   = "privileged"
-      "pod-security.kubernetes.io/warn"    = "privileged"
+      "cmstate.spicedelver.me" = "opt-out"
+      # Runners use containerMode "kubernetes" (no dind), so nothing here needs
+      # privileged. baseline still allows the root runner image; restricted
+      # would need runAsNonRoot/seccomp on the listener and runner pods.
+      "pod-security.kubernetes.io/enforce" = "baseline"
+      "pod-security.kubernetes.io/audit"   = "baseline"
+      "pod-security.kubernetes.io/warn"    = "baseline"
     }
   }
 }

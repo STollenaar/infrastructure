@@ -8,6 +8,16 @@ data "aws_ssm_parameter" "vault_client_secret" {
 
 data "aws_caller_identity" "current" {}
 
+# The Vault auto-unseal key lives in the kubernetes unit (kubernetes/vault.tf);
+# looked up by alias so this unit doesn't depend on that unit's state.
+data "aws_kms_alias" "vault" {
+  name = "alias/vault-kms-unseal-key"
+}
+
+data "aws_route53_zone" "main" {
+  name = "spicedelver.me"
+}
+
 ## VAULT UNSEAL USER ##
 data "aws_iam_policy_document" "hashicorp_vault_unseal_document" {
   statement {
@@ -18,16 +28,18 @@ data "aws_iam_policy_document" "hashicorp_vault_unseal_document" {
       "kms:Decrypt",
       "kms:DescribeKey",
     ]
-    resources = ["*"]
+    resources = [data.aws_kms_alias.vault.target_key_arn]
   }
 }
 
 ## VAULT USER ###
 data "aws_iam_policy_document" "hashicorp_vault_document" {
   statement {
-    sid       = "VaultUserMgmt"
-    effect    = "Allow"
-    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:user/vault-*"]
+    sid    = "VaultUserMgmt"
+    effect = "Allow"
+    # Own keys only (Vault's aws rotate-root). `user/vault-*` also matched the
+    # vault-unseal user, letting this user mint keys for it and so gain its KMS access.
+    resources = [aws_iam_user.vault_user.arn]
     actions = [
       #   "iam:AttachUserPolicy",
       "iam:CreateAccessKey",
@@ -45,10 +57,16 @@ data "aws_iam_policy_document" "hashicorp_vault_document" {
     ]
   }
   statement {
-    sid       = "VaultRoleAssume"
-    effect    = "Allow"
-    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/*"]
-    actions   = ["sts:AssumeRole"]
+    sid    = "VaultRoleAssume"
+    effect = "Allow"
+    # Roles defined in this repo. Roles from other repos (the bot roles,
+    # pennymoonRole, talos-k8s) name this user in their trust policy, which is
+    # sufficient on its own within the same account, so they need no entry here.
+    resources = [
+      aws_iam_role.vault_ecr.arn,
+      aws_iam_role.extenral_dns_role.arn,
+    ]
+    actions = ["sts:AssumeRole"]
   }
   #   statement {
   #     sid    = "VaultKMSUnseal"
@@ -125,7 +143,7 @@ data "aws_iam_policy_document" "extenral_dns_role_policy" {
     ]
 
     resources = [
-      "arn:aws:route53:::hostedzone/*",
+      data.aws_route53_zone.main.arn,
     ]
 
     condition {

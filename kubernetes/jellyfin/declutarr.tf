@@ -189,11 +189,10 @@ resource "kubernetes_secret_v1" "decluttarr_secrets" {
     namespace = kubernetes_namespace.jellyfin.id
   }
 
-  # TODO: Fix
   data = {
-    RADARR_KEY           = "REDACTED"
-    SONARR_KEY           = "REDACTED"
+    RADARR_KEY           = data.aws_ssm_parameter.radarr_api_key.value
+    SONARR_KEY           = data.aws_ssm_parameter.sonarr_api_key.value
     QBITTORRENT_USERNAME = "admin"
-    QBITTORRENT_PASSWORD = "REDACTED"
+    QBITTORRENT_PASSWORD = data.aws_ssm_parameter.qbittorrent_password.value
   }
 }

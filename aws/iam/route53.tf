@@ -5,9 +5,20 @@ data "aws_iam_policy_document" "route53_manager_policy_document" {
     actions = [
       "route53:ChangeResourceRecordSets"
     ]
+    # Used by cert-manager for ACME DNS-01 only: TXT challenge records in the one zone.
     resources = [
-      "*" #TODO: Add specific route53
+      data.aws_route53_zone.main.arn,
     ]
+    condition {
+      test     = "ForAllValues:StringLike"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["_acme-challenge.*"]
+    }
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["TXT"]
+    }
   }
   statement {
     sid    = "Route53Change"
