@@ -63,8 +63,8 @@ resource "kubernetes_secret" "vault_unseal_user" {
     namespace = kubernetes_namespace.vault.id
   }
   data = {
-    AWS_ACCESS_KEY_ID     = data.aws_ssm_parameter.vault_user_access_key.value
-    AWS_SECRET_ACCESS_KEY = data.aws_ssm_parameter.vault_user_secret_access_key.value
+    AWS_ACCESS_KEY_ID     = data.aws_ssm_parameter.vault_unseal_user_access_key.value
+    AWS_SECRET_ACCESS_KEY = data.aws_ssm_parameter.vault_unseal_user_secret_access_key.value
   }
 }
 
@@ -82,7 +82,18 @@ resource "helm_release" "vault" {
     vault_unseal_secret = kubernetes_secret.vault_unseal_user.metadata.0.name
     storage_class       = "nfs-csi-main"
     vault_image_version = local.vault_image_version
+    vault_tls_dir       = local.vault_tls_dir
+    vault_ca_b64        = base64encode(local.vault_ca_pem)
   })]
+
+  depends_on = [kubernetes_manifest.vault_server_tls]
+
+  lifecycle {
+    precondition {
+      condition     = can(regex("BEGIN CERTIFICATE", local.vault_ca_pem))
+      error_message = "The internal Vault CA (cert-manager/vault-ca) doesn't exist yet: re-run the apply once cert-manager has issued it (see vault_tls.tf)."
+    }
+  }
 }
 
 # Replaces the Ingress the Vault chart used to render (server.ingress).
@@ -115,6 +126,7 @@ resource "kubernetes_manifest" "vault_virtualserver" {
         name    = "vault"
         service = helm_release.vault.name
         port    = 8200
+        tls     = { enable = true }
       }]
       routes = [{
         path = "/"
@@ -128,6 +140,10 @@ resource "kubernetes_manifest" "vault_virtualserver" {
 
 resource "kubernetes_job_v1" "vault_init" {
   depends_on = [helm_release.vault]
+
+  # Don't block the apply: the StatefulSet is OnDelete, so Vault may still be on
+  # the old listener until vault-0 is restarted; the script retries meanwhile.
+  wait_for_completion = false
   metadata {
     name      = "vault-init"
     namespace = kubernetes_namespace.vault.id
@@ -149,12 +165,26 @@ resource "kubernetes_job_v1" "vault_init" {
           image   = "hashicorp/vault:${local.vault_image_version}"
           command = ["sh", "-c", file("${path.module}/conf/vault-init.sh")]
           env {
+            name  = "VAULT_CACERT"
+            value = "${local.vault_tls_dir}/ca.crt"
+          }
+          volume_mount {
+            name       = "vault-server-tls"
+            mount_path = local.vault_tls_dir
+            read_only  = true
+          }
+          env {
             name  = "VAULT_ENDPOINT"
             value = "vault.${kubernetes_namespace.vault.id}.svc.cluster.local"
           }
           env {
             name  = "VAULT_PORT"
             value = "8200"
+          }
+          env {
+            # Same region as the awskms seal (conf/vault-values.yaml).
+            name  = "AWS_REGION"
+            value = "ca-central-1"
           }
           env {
             name = "AWS_ACCESS_KEY_ID"
@@ -172,6 +202,16 @@ resource "kubernetes_job_v1" "vault_init" {
                 key  = "AWS_SECRET_ACCESS_KEY"
                 name = kubernetes_secret.vault_unseal_user.metadata.0.name
               }
+            }
+          }
+        }
+        volume {
+          name = "vault-server-tls"
+          secret {
+            secret_name = local.vault_tls_secret
+            items {
+              key  = "ca.crt"
+              path = "ca.crt"
             }
           }
         }
@@ -243,11 +283,31 @@ resource "kubernetes_cron_job_v1" "vault_ecr_token" {
               }
               env {
                 name  = "VAULT_ADDR"
-                value = "http://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+                value = "https://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+              }
+              env {
+                # conf/vault-ecr.sh talks to Vault with curl
+                name  = "CURL_CA_BUNDLE"
+                value = "${local.vault_tls_dir}/ca.crt"
+              }
+              volume_mount {
+                name       = "vault-server-tls"
+                mount_path = local.vault_tls_dir
+                read_only  = true
               }
               env {
                 name  = "ECR_REPO"
                 value = "${data.aws_caller_identity.current.account_id}.dkr.ecr.ca-central-1.amazonaws.com"
+              }
+            }
+            volume {
+              name = "vault-server-tls"
+              secret {
+                secret_name = local.vault_tls_secret
+                items {
+                  key  = "ca.crt"
+                  path = "ca.crt"
+                }
               }
             }
           }
@@ -320,7 +380,13 @@ resource "kubernetes_manifest" "vault_backend" {
     spec = {
       provider = {
         vault = {
-          server  = "http://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+          server = "https://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+          caProvider = {
+            type      = "Secret"
+            name      = local.vault_tls_secret
+            namespace = kubernetes_namespace.vault.id
+            key       = "ca.crt"
+          }
           path    = "secret"
           version = "v2"
           auth = {

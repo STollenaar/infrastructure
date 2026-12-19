@@ -21,8 +21,8 @@ resource "vault_pki_secret_backend_root_cert" "root" {
 
 resource "vault_pki_secret_backend_config_urls" "config-urls" {
   backend                 = vault_mount.pki.path
-  issuing_certificates    = ["http://vault.vault.svc.cluster.local:8200/v1/pki/ca"]
-  crl_distribution_points = ["http://vault.vault.svc.cluster.local:8200/v1/pki/crl"]
+  issuing_certificates    = ["https://vault.vault.svc.cluster.local:8200/v1/pki/ca"]
+  crl_distribution_points = ["https://vault.vault.svc.cluster.local:8200/v1/pki/crl"]
 }
 
 resource "vault_pki_secret_backend_intermediate_cert_request" "intermediate_csr" {

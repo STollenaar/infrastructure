@@ -32,7 +32,13 @@ resource "kubernetes_manifest" "vault_cluster_issuer" {
     spec = {
       vault = {
         path   = "pki_int/sign/cert-manager"
-        server = "http://vault.vault.svc.cluster.local:8200"
+        server = "https://vault.vault.svc.cluster.local:8200"
+        # Internal CA (kubernetes/vault_tls.tf); the secret lives in cert-manager's
+        # cluster resource namespace, which is where this reference is resolved.
+        caBundleSecretRef = {
+          name = local.vault_ca_secret
+          key  = "ca.crt"
+        }
         auth = {
           kubernetes = {
             role      = "cert-manager"

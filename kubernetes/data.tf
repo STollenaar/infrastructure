@@ -18,11 +18,11 @@ data "aws_ssm_parameter" "github_arc_token" {
   name = "/github/github_arc"
 }
 
-data "aws_ssm_parameter" "vault_user_access_key" {
+data "aws_ssm_parameter" "vault_unseal_user_access_key" {
   name = "/iam/vault_unseal_user/access_key"
 }
 
-data "aws_ssm_parameter" "vault_user_secret_access_key" {
+data "aws_ssm_parameter" "vault_unseal_user_secret_access_key" {
   name = "/iam/vault_unseal_user/secret_access_key"
 }
 
@@ -65,4 +65,8 @@ data "terraform_remote_state" "ecr" {
     bucket = "stollenaar-terraform-states"
     key    = "infrastructure/aws/ecr/terraform.tfstate"
   }
+}
+
+data "aws_ssm_parameter" "tailscale_cluster_admin_user" {
+  name = "/tailscale/cluster_admin_user"
 }

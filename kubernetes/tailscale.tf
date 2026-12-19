@@ -47,9 +47,12 @@ resource "kubernetes_secret" "tailscale" {
   }
 }
 
+# cluster-admin for the tailnet identity the Tailscale API server proxy
+# (apiServerProxyConfig.mode = "true") impersonates. The login itself is kept in
+# SSM so it isn't published in this public repo.
 resource "kubernetes_cluster_role_binding_v1" "tailscale_auth_binding" {
   metadata {
-    name = "REDACTED@example.invalid"
+    name = "tailscale-cluster-admin"
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"
@@ -59,6 +62,12 @@ resource "kubernetes_cluster_role_binding_v1" "tailscale_auth_binding" {
   subject {
     api_group = "rbac.authorization.k8s.io"
     kind      = "User"
-    name      = "REDACTED@example.invalid"
+    name      = data.aws_ssm_parameter.tailscale_cluster_admin_user.value
+  }
+
+  # The name change forces a replacement: create the new binding first so
+  # access through the proxy never drops.
+  lifecycle {
+    create_before_destroy = true
   }
 }

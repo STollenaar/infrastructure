@@ -30,6 +30,44 @@ data "aws_iam_policy_document" "hashicorp_vault_unseal_document" {
     ]
     resources = [data.aws_kms_alias.vault.target_key_arn]
   }
+
+  # kubernetes/conf/vault-init.sh runs with this user and stores the root token
+  # and the 5 recovery key shares of a freshly initialised Vault. Create-only: a leaked key
+  # can't overwrite the existing break-glass values. PutParameter without
+  # overwrite fails with ParameterAlreadyExists, and overwrite is denied below.
+  # Before a deliberate re-init, remove the old parameters by hand.
+  statement {
+    sid     = "VaultInitStoreBreakGlass"
+    effect  = "Allow"
+    actions = ["ssm:PutParameter"]
+    resources = [
+      "arn:aws:ssm:ca-central-1:${data.aws_caller_identity.current.account_id}:parameter/vault/root",
+      "arn:aws:ssm:ca-central-1:${data.aws_caller_identity.current.account_id}:parameter/vault/recovery_keys/*",
+    ]
+  }
+  statement {
+    sid     = "VaultInitNoOverwrite"
+    effect  = "Deny"
+    actions = ["ssm:PutParameter"]
+    resources = [
+      "arn:aws:ssm:ca-central-1:${data.aws_caller_identity.current.account_id}:parameter/vault/root",
+      "arn:aws:ssm:ca-central-1:${data.aws_caller_identity.current.account_id}:parameter/vault/recovery_keys/*",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "ssm:Overwrite"
+      values   = ["true"]
+    }
+  }
+
+  # Pre-flight in vault-init.sh: refuse to init while old values still exist.
+  # Metadata only (names, dates), no values. The API only supports resource "*".
+  statement {
+    sid       = "VaultInitPreflight"
+    effect    = "Allow"
+    actions   = ["ssm:DescribeParameters"]
+    resources = ["*"]
+  }
 }
 
 ## VAULT USER ###
