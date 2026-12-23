@@ -296,7 +296,7 @@ resource "kubernetes_deployment" "llama_swap" {
         # libvulkan, all of which the 26.04 image has.
         init_container {
           name    = "copy-sd-server"
-          image   = "ghcr.io/mostlygeek/llama-swap:unified-vulkan@sha256:7631012e1ca583197a3404b16a27b80d1950212ec5fabb5934afcf3dffc7a976"
+          image   = "ghcr.io/mostlygeek/llama-swap:unified-vulkan@sha256:e5dd9091553ca411ece2985f8ab32885f621a5b04163e4dea4d6b0724225268a"
           command = ["cp", "/usr/local/bin/sd-server", "/sd.cpp/bin/sd-server"]
 
           volume_mount {
