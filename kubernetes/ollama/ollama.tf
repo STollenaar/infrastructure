@@ -182,7 +182,7 @@ resource "kubernetes_job" "ollama_model_creation" {
       spec {
         container {
           name  = "ollama"
-          image = "ollama/ollama:0.40.24"
+          image = "ollama/ollama:0.40.25"
 
           command = [
             "/bin/sh",
