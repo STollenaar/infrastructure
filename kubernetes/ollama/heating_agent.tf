@@ -192,7 +192,7 @@ resource "kubernetes_deployment" "heating_agent" {
           }
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.heating_agent.metadata.0.name
+              name = kubernetes_manifest.heating_agent.manifest.spec.target.name
             }
           }
 
@@ -252,14 +252,48 @@ resource "kubernetes_config_map_v1" "heating_agent_script" {
   }
 }
 
-resource "kubernetes_secret_v1" "heating_agent" {
-  metadata {
-    name      = "heating-agent"
-    namespace = kubernetes_namespace.ollama.id
-  }
-  data = {
-    HA_TOKEN    = data.aws_ssm_parameter.heating_agent_ha_token.value
-    LITELLM_KEY = data.aws_ssm_parameter.heating_agent_api_key.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "ollama").
+resource "kubernetes_manifest" "heating_agent" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "heating-agent"
+      namespace = kubernetes_namespace.ollama.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "heating-agent"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            HA_TOKEN    = "{{ .HA_TOKEN }}"
+            LITELLM_KEY = "{{ .LITELLM_KEY }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "HA_TOKEN"
+          remoteRef = {
+            key = "/homeassistant/heating_agent_token"
+          }
+        },
+        {
+          secretKey = "LITELLM_KEY"
+          remoteRef = {
+            key = "/ollama/heating_agent_api_key"
+          }
+        }
+      ]
+    }
   }
 }
 

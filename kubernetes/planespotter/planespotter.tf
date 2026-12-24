@@ -4,8 +4,9 @@ resource "kubernetes_config_map_v1" "planespotter" {
     namespace = kubernetes_namespace_v1.planespotter.id
   }
   data = {
-    PLANESPOTTER_TAR1090_URL         = "http://${kubernetes_service_v1.ultrafeeder.metadata.0.name}.${kubernetes_namespace_v1.planespotter.id}.svc.cluster.local"
-    PLANESPOTTER_DISCORD_WEBHOOK_URL = data.aws_ssm_parameter.discord_webhook.value
+    PLANESPOTTER_TAR1090_URL = "http://${kubernetes_service_v1.ultrafeeder.metadata.0.name}.${kubernetes_namespace_v1.planespotter.id}.svc.cluster.local"
+    # PLANESPOTTER_DISCORD_WEBHOOK_URL and PLANESPOTTER_FLIGHT_AWARE_API_KEY come
+    # from Secret planespotter-secrets (below).
 
     # Optional values with defaults
     PLANESPOTTER_HTTP_ADDR              = ":8080"
@@ -17,7 +18,55 @@ resource "kubernetes_config_map_v1" "planespotter" {
     PLANESPOTTER_LOG_LEVEL              = "DEBUG"
 
     PLANESPOTTER_DISCORD_WEBHOOK_THREAD_ID = ""
-    PLANESPOTTER_FLIGHT_AWARE_API_KEY      = data.aws_ssm_parameter.flight_aware_key.value
+  }
+}
+
+# Synced from SSM by External Secrets (ssm_broker.tf, group "planespotter").
+resource "kubernetes_manifest" "planespotter_secrets" {
+  # The Deployment rolls in the same apply: only continue once the Secret
+  # holds the synced keys.
+  wait {
+    condition {
+      type   = "Ready"
+      status = "True"
+    }
+  }
+  timeouts {
+    create = "3m"
+  }
+
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "planespotter-secrets"
+      namespace = kubernetes_namespace_v1.planespotter.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "planespotter-secrets"
+        creationPolicy = "Owner"
+      }
+      data = [
+        {
+          secretKey = "PLANESPOTTER_DISCORD_WEBHOOK_URL"
+          remoteRef = {
+            key = "/planes/discord_webhook"
+          }
+        },
+        {
+          secretKey = "PLANESPOTTER_FLIGHT_AWARE_API_KEY"
+          remoteRef = {
+            key = "/flightaware/api_key"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -50,6 +99,11 @@ resource "kubernetes_deployment_v1" "planespotter" {
           env_from {
             config_map_ref {
               name = kubernetes_config_map_v1.planespotter.metadata.0.name
+            }
+          }
+          env_from {
+            secret_ref {
+              name = kubernetes_manifest.planespotter_secrets.manifest.spec.target.name
             }
           }
           volume_mount {

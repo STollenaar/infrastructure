@@ -60,7 +60,7 @@ resource "kubernetes_deployment" "media_qc" {
             name = "PGPASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
                 key  = "password"
               }
             }
@@ -87,7 +87,7 @@ resource "kubernetes_deployment" "media_qc" {
             name = "PGPASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
                 key  = "password"
               }
             }
@@ -104,7 +104,7 @@ resource "kubernetes_deployment" "media_qc" {
             name = "RADARR_KEY"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.decluttarr_secrets.metadata[0].name
+                name = kubernetes_manifest.decluttarr_secrets.manifest.spec.target.name
                 key  = "RADARR_KEY"
               }
             }
@@ -126,14 +126,14 @@ resource "kubernetes_deployment" "media_qc" {
           #     name = "WEBHOOK_TOKEN"
           #     value_from {
           #       secret_key_ref {
-          #         name = kubernetes_secret_v1.media_qc.metadata[0].name
+          #         name = kubernetes_manifest.media_qc.manifest.spec.target.name
           #         key  = "WEBHOOK_TOKEN"
           #       }
           #     }
           #   }
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.media_qc.metadata.0.name
+              name = kubernetes_manifest.media_qc.manifest.spec.target.name
             }
           }
           # Gives Bazarr time to fetch subtitles before the language check runs.
@@ -244,17 +244,66 @@ resource "random_password" "media_qc_webhook_token" {
   special = false
 }
 
-resource "kubernetes_secret_v1" "media_qc" {
-  metadata {
-    name      = "media-qc"
-    namespace = kubernetes_namespace.jellyfin.id
-  }
-  data = {
-    WEBHOOK_TOKEN = random_password.media_qc_webhook_token.result
-    LITELLM_KEY   = data.aws_ssm_parameter.media_qc_api_key.value
-    # Gets one message per batch of newly flagged movies (Discord webhook URL or any
-    # endpoint that takes a JSON POST). Test it with POST /api/notify-test.
-    NOTIFY_WEBHOOK_URL = data.aws_ssm_parameter.media_qc_notify_webhook_url.value
+# The webhook token lives in Terraform (random_password), so it is copied to
+# SSM for the media-qc ExternalSecret to read with the other two values. Same
+# value as before: the Radarr/Sonarr webhooks keep working.
+resource "aws_ssm_parameter" "media_qc_webhook_token" {
+  name  = "/jellyfin/media_qc_webhook_token"
+  type  = "SecureString"
+  value = random_password.media_qc_webhook_token.result
+}
+
+# Synced from SSM by External Secrets (ssm_broker.tf, group "jellyfin").
+resource "kubernetes_manifest" "media_qc" {
+  depends_on = [aws_ssm_parameter.media_qc_webhook_token]
+
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "media-qc"
+      namespace = kubernetes_namespace.jellyfin.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "media-qc"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            LITELLM_KEY        = "{{ .LITELLM_KEY }}"
+            NOTIFY_WEBHOOK_URL = "{{ .NOTIFY_WEBHOOK_URL }}"
+            WEBHOOK_TOKEN      = "{{ .WEBHOOK_TOKEN }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "WEBHOOK_TOKEN"
+          remoteRef = {
+            key = "/jellyfin/media_qc_webhook_token"
+          }
+        },
+        {
+          secretKey = "LITELLM_KEY"
+          remoteRef = {
+            key = "/ollama/media_qc_api_key"
+          }
+        },
+        {
+          secretKey = "NOTIFY_WEBHOOK_URL"
+          remoteRef = {
+            key = "/jellyfin/media_qc_notify_webhook_url"
+          }
+        }
+      ]
+    }
   }
 }
 

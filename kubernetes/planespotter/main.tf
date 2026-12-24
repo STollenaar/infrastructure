@@ -1,13 +1,8 @@
 locals {
-  location              = split(";", data.aws_ssm_parameter.planes_location.value)
   planespotter_timezone = "America/StJohns"
 
-  # Receiver location, used by readsb for range stats and by tar1090 to draw the
-  # site marker. These are local-only: nothing is fed to any aggregator.
-  # TODO: replace with the real antenna position.
-  planespotter_lat   = local.location[0]
-  planespotter_lon   = local.location[1]
-  planespotter_alt_m = local.location[2]
+  # Receiver location: SSM /planes/location ("lat;lon;alt_m"), rendered into
+  # Secret ultrafeeder-feeds as READSB_LAT/LON/ALT (ultrafeeder.tf).
 
   # This setup shares received aircraft with third parties, by two separate
   # routes:

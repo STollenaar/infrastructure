@@ -16,9 +16,7 @@ resource "helm_release" "factorio" {
 
   values = [templatefile("${path.module}/conf/factorio-values.yaml", {
     server_password = random_password.server_password.result
-    account_secret  = kubernetes_secret_v1.factorio_secret.metadata.0.name
-    username        = data.aws_ssm_parameter.factorio_username.value
-    account_token   = data.aws_ssm_parameter.factorio_token.value
+    account_secret  = kubernetes_manifest.factorio_secret.manifest.spec.target.name
   })]
 }
 
@@ -32,13 +30,41 @@ resource "aws_ssm_parameter" "factorio_server_password" {
   value = random_password.server_password.result
 }
 
-resource "kubernetes_secret_v1" "factorio_secret" {
-  metadata {
-    name      = "factorio"
-    namespace = kubernetes_namespace_v1.factorio.id
-  }
-  data = {
-    username = data.aws_ssm_parameter.factorio_username.value
-    token    = data.aws_ssm_parameter.factorio_token.value
+# factorio.com login for the chart (account.accountSecret), synced from SSM by
+# External Secrets (ssm_broker.tf). The chart reads /account/username and
+# /account/token.
+resource "kubernetes_manifest" "factorio_secret" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "factorio"
+      namespace = kubernetes_namespace_v1.factorio.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "factorio"
+        creationPolicy = "Owner"
+      }
+      data = [
+        {
+          secretKey = "username"
+          remoteRef = {
+            key = "/factorio/username"
+          }
+        },
+        {
+          secretKey = "token"
+          remoteRef = {
+            key = "/factorio/token"
+          }
+        }
+      ]
+    }
   }
 }

@@ -100,10 +100,14 @@ data "aws_iam_policy_document" "hashicorp_vault_document" {
     # Roles defined in this repo. Roles from other repos (the bot roles,
     # pennymoonRole, talos-k8s) name this user in their trust policy, which is
     # sufficient on its own within the same account, so they need no entry here.
-    resources = [
-      aws_iam_role.vault_ecr.arn,
-      aws_iam_role.extenral_dns_role.arn,
-    ]
+    resources = concat(
+      [
+        aws_iam_role.vault_ecr.arn,
+        aws_iam_role.extenral_dns_role.arn,
+      ],
+      # SSM broker roles (ssm_broker.tf), assumed for External Secrets.
+      values(aws_iam_role.ssm_broker)[*].arn,
+    )
     actions = ["sts:AssumeRole"]
   }
   #   statement {

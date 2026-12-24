@@ -11,3 +11,7 @@ output "iam_roles" {
     external_dns_role = aws_iam_role.extenral_dns_role
   }
 }
+
+output "ssm_broker_roles" {
+  value = { for k, r in aws_iam_role.ssm_broker : k => { name = r.name, arn = r.arn } }
+}

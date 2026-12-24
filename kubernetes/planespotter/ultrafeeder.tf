@@ -37,12 +37,11 @@ locals {
     "mlat,feed.adsbexchange.com,31090",
 
     # adsb.win issues its own uuid rather than accepting the global one.
-    "adsb,feed.adsb.win,30004,beast_reduce_plus_out,uuid=${local.planespotter_adsbwin_uuid}",
-    "mlat,mlat.adsb.win,31090,39013,uuid=${local.planespotter_adsbwin_uuid}",
+    # {{ .adsbwin_uuid }} is filled in by the ultrafeeder-feeds ExternalSecret
+    # template from SSM /adsbwin/uuid.
+    "adsb,feed.adsb.win,30004,beast_reduce_plus_out,uuid={{ .adsbwin_uuid }}",
+    "mlat,mlat.adsb.win,31090,39013,uuid={{ .adsbwin_uuid }}",
   ]
-
-  planespotter_uuid         = data.aws_ssm_parameter.adsb_exchange.value
-  planespotter_adsbwin_uuid = data.aws_ssm_parameter.adsb_win.value
 
   planespotter_station_name = "guitargun"
 }
@@ -66,11 +65,10 @@ resource "kubernetes_config_map_v1" "ultrafeeder" {
     # no matter what order libusb enumerates them in.
     READSB_RTLSDR_DEVICE = var.rtlsdr_adsb_serial
 
-    READSB_GAIN                 = local.planespotter_sdr_gain
-    READSB_RTLSDR_PPM           = local.planespotter_sdr_ppm
-    READSB_LAT                  = local.planespotter_lat
-    READSB_LON                  = local.planespotter_lon
-    READSB_ALT                  = "${local.planespotter_alt_m}m"
+    READSB_GAIN       = local.planespotter_sdr_gain
+    READSB_RTLSDR_PPM = local.planespotter_sdr_ppm
+    # READSB_LAT / READSB_LON / READSB_ALT come from Secret ultrafeeder-feeds
+    # (SSM /planes/location), so the station position is not in a ConfigMap.
     READSB_RX_LOCATION_ACCURACY = "2"
     READSB_STATS_RANGE          = "true"
 
@@ -106,15 +104,71 @@ resource "kubernetes_config_map_v1" "ultrafeeder" {
   }
 }
 
-resource "kubernetes_secret_v1" "ultrafeeder_feeds" {
-  metadata {
-    name      = "ultrafeeder-feeds"
-    namespace = kubernetes_namespace_v1.planespotter.id
+# Synced from SSM by External Secrets (ssm_broker.tf, group "planespotter").
+# /planes/location is "lat;lon;alt_m": readsb uses it for range stats and
+# tar1090 for the site marker (local only; not sent to any aggregator).
+resource "kubernetes_manifest" "ultrafeeder_feeds" {
+  # The Deployment rolls in the same apply: only continue once the Secret
+  # holds the synced keys.
+  wait {
+    condition {
+      type   = "Ready"
+      status = "True"
+    }
+  }
+  timeouts {
+    create = "3m"
   }
 
-  data = {
-    ULTRAFEEDER_CONFIG = join(";", local.planespotter_feeds)
-    UUID               = local.planespotter_uuid
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "ultrafeeder-feeds"
+      namespace = kubernetes_namespace_v1.planespotter.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "ultrafeeder-feeds"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            ULTRAFEEDER_CONFIG = join(";", local.planespotter_feeds)
+            UUID               = "{{ .adsbx_uuid }}"
+            READSB_LAT         = "{{ index (splitList \";\" .location) 0 }}"
+            READSB_LON         = "{{ index (splitList \";\" .location) 1 }}"
+            READSB_ALT         = "{{ index (splitList \";\" .location) 2 }}m"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "adsbx_uuid"
+          remoteRef = {
+            key = "/adsbexchange/uuid"
+          }
+        },
+        {
+          secretKey = "adsbwin_uuid"
+          remoteRef = {
+            key = "/adsbwin/uuid"
+          }
+        },
+        {
+          secretKey = "location"
+          remoteRef = {
+            key = "/planes/location"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -182,7 +236,7 @@ resource "kubernetes_deployment_v1" "ultrafeeder" {
           }
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.ultrafeeder_feeds.metadata.0.name
+              name = kubernetes_manifest.ultrafeeder_feeds.manifest.spec.target.name
             }
           }
 

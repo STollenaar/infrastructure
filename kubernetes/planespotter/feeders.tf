@@ -6,19 +6,43 @@ locals {
   planespotter_mlathub_in_port = 31004
 }
 
-resource "kubernetes_secret_v1" "fr24" {
-  metadata {
-    name      = "fr24"
-    namespace = kubernetes_namespace_v1.planespotter.id
-  }
-
-  data = {
-    # TODO: replace placeholder.
-    FR24KEY = data.aws_ssm_parameter.flight_radar_key.value
-
-    # UAT is 978 MHz and US-only; there is no second receiver for it here, so
-    # this stays empty.
-    FR24KEY_UAT = ""
+# Synced from SSM by External Secrets (ssm_broker.tf, group "planespotter").
+resource "kubernetes_manifest" "fr24" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "fr24"
+      namespace = kubernetes_namespace_v1.planespotter.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "fr24"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            FR24KEY = "{{ .FR24KEY }}"
+            # UAT is 978 MHz and US-only; there is no second receiver for it here.
+            FR24KEY_UAT = ""
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "FR24KEY"
+          remoteRef = {
+            key = "/flightradar24/api_key"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -76,7 +100,7 @@ resource "kubernetes_deployment_v1" "fr24" {
           }
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.fr24.metadata.0.name
+              name = kubernetes_manifest.fr24.manifest.spec.target.name
             }
           }
 
@@ -134,14 +158,41 @@ resource "kubernetes_service_v1" "fr24" {
   }
 }
 
-resource "kubernetes_secret_v1" "piaware" {
-  metadata {
-    name      = "piaware"
-    namespace = kubernetes_namespace_v1.planespotter.id
-  }
-
-  data = {
-    FEEDER_ID = data.aws_ssm_parameter.flight_aware_feeder_id.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "planespotter").
+resource "kubernetes_manifest" "piaware" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "piaware"
+      namespace = kubernetes_namespace_v1.planespotter.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "piaware"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            FEEDER_ID = "{{ .FEEDER_ID }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "FEEDER_ID"
+          remoteRef = {
+            key = "/flightaware/feeder_id"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -205,7 +256,7 @@ resource "kubernetes_deployment_v1" "piaware" {
           }
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.piaware.metadata.0.name
+              name = kubernetes_manifest.piaware.manifest.spec.target.name
             }
           }
 

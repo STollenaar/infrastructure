@@ -20,13 +20,41 @@ resource "kubernetes_config_map" "renovate_config" {
   }
 }
 
-resource "kubernetes_secret" "github_renovate_token" {
-  metadata {
-    name      = "renovate"
-    namespace = kubernetes_namespace_v1.renovate.id
-  }
-  data = {
-    RENOVATE_TOKEN = data.aws_ssm_parameter.github_renovate.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "platform").
+resource "kubernetes_manifest" "github_renovate_token" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "renovate"
+      namespace = kubernetes_namespace_v1.renovate.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = kubernetes_manifest.ssm_store["platform"].manifest.kind
+        name = kubernetes_manifest.ssm_store["platform"].manifest.metadata.name
+      }
+      target = {
+        name           = "renovate"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            RENOVATE_TOKEN = "{{ .RENOVATE_TOKEN }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "RENOVATE_TOKEN"
+          remoteRef = {
+            key = "/github/renovate"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -71,7 +99,7 @@ resource "kubernetes_cron_job_v1" "renovate_bot" {
               }
               env_from {
                 secret_ref {
-                  name = kubernetes_secret.github_renovate_token.metadata.0.name
+                  name = kubernetes_manifest.github_renovate_token.manifest.spec.target.name
                 }
               }
               env {

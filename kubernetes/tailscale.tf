@@ -14,7 +14,7 @@ resource "kubernetes_namespace" "tailscale" {
 }
 
 resource "helm_release" "tailscale" {
-  depends_on  = [kubernetes_secret.tailscale]
+  depends_on  = [kubernetes_manifest.tailscale]
   name        = "tailscale"
   version     = "1.106.6"
   namespace   = kubernetes_namespace.tailscale.id
@@ -36,14 +36,48 @@ resource "kubernetes_secret" "vault_tailscale_auth" {
   }
 }
 
-resource "kubernetes_secret" "tailscale" {
-  metadata {
-    name      = "operator-oauth"
-    namespace = kubernetes_namespace.tailscale.id
-  }
-  data = {
-    client_id     = data.aws_ssm_parameter.tailscale_client_id.value
-    client_secret = data.aws_ssm_parameter.tailscale_client_secret.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "platform").
+resource "kubernetes_manifest" "tailscale" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "operator-oauth"
+      namespace = kubernetes_namespace.tailscale.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = kubernetes_manifest.ssm_store["platform"].manifest.kind
+        name = kubernetes_manifest.ssm_store["platform"].manifest.metadata.name
+      }
+      target = {
+        name           = "operator-oauth"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            client_id     = "{{ .client_id }}"
+            client_secret = "{{ .client_secret }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "client_id"
+          remoteRef = {
+            key = "/tailscale/client/id"
+          }
+        },
+        {
+          secretKey = "client_secret"
+          remoteRef = {
+            key = "/tailscale/client/secret"
+          }
+        }
+      ]
+    }
   }
 }
 

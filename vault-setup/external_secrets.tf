@@ -5,6 +5,11 @@ data "vault_policy_document" "external_secrets" {
     capabilities = ["create", "read", "update", "delete", "list"]
     description  = "allow to manage all secrets"
   }
+  rule {
+    path         = "aws/creds/ssm-broker-*"
+    capabilities = ["read"]
+    description  = "STS credentials for the SSM ClusterSecretStores (ssm_broker.tf)"
+  }
 }
 
 resource "vault_aws_secret_backend_role" "vault_ecr" {

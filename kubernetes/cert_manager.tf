@@ -53,14 +53,48 @@ resource "kubernetes_manifest" "vault_cluster_issuer" {
   }
 }
 
-resource "kubernetes_secret_v1" "route53_credentials_secret" {
-  metadata {
-    name      = "route53-credentials-secret"
-    namespace = kubernetes_namespace.cert_manager.id
-  }
-  data = {
-    "access-key-id"     = data.aws_ssm_parameter.route53_user_access_key.value
-    "secret-access-key" = data.aws_ssm_parameter.route53_user_secret_access_key.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "platform").
+resource "kubernetes_manifest" "route53_credentials_secret" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "route53-credentials-secret"
+      namespace = kubernetes_namespace.cert_manager.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = kubernetes_manifest.ssm_store["platform"].manifest.kind
+        name = kubernetes_manifest.ssm_store["platform"].manifest.metadata.name
+      }
+      target = {
+        name           = "route53-credentials-secret"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            "access-key-id"     = "{{ .access_key_id }}"
+            "secret-access-key" = "{{ .secret_access_key }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "access_key_id"
+          remoteRef = {
+            key = "/iam/route53_user/access_key"
+          }
+        },
+        {
+          secretKey = "secret_access_key"
+          remoteRef = {
+            key = "/iam/route53_user/secret_access_key"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -83,11 +117,11 @@ resource "kubernetes_manifest" "letsencrypt_cluster_issuer" {
             "route53" = {
               "region" = "ca-central-1"
               "accessKeyIDSecretRef" = {
-                "name" = kubernetes_secret_v1.route53_credentials_secret.metadata.0.name
+                "name" = kubernetes_manifest.route53_credentials_secret.manifest.spec.target.name
                 "key"  = "access-key-id"
               }
               "secretAccessKeySecretRef" = {
-                "name" = kubernetes_secret_v1.route53_credentials_secret.metadata.0.name
+                "name" = kubernetes_manifest.route53_credentials_secret.manifest.spec.target.name
                 "key"  = "secret-access-key"
               }
             }

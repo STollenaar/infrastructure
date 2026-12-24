@@ -51,7 +51,7 @@ resource "kubernetes_deployment" "litellm" {
             name = "PGPASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
                 key  = "password"
               }
             }
@@ -83,7 +83,7 @@ resource "kubernetes_deployment" "litellm" {
             name = "LITELLM_MASTER_KEY"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.litellm_credentials.metadata.0.name
+                name = kubernetes_manifest.litellm_credentials.manifest.spec.target.name
                 key  = "password"
               }
             }
@@ -92,7 +92,7 @@ resource "kubernetes_deployment" "litellm" {
             name = "PGPASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
                 key  = "password"
               }
             }
@@ -203,15 +203,40 @@ resource "kubernetes_manifest" "litellm_virtualserver" {
   }
 }
 
-resource "kubernetes_secret_v1" "litellm_credentials" {
-  metadata {
-    name      = "litellm-credentials"
-    namespace = kubernetes_namespace.ollama.id
-  }
-
-  type = "kubernetes.io/basic-auth"
-
-  data = {
-    password = data.aws_ssm_parameter.admin_password.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "ollama").
+resource "kubernetes_manifest" "litellm_credentials" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "litellm-credentials"
+      namespace = kubernetes_namespace.ollama.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "litellm-credentials"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "kubernetes.io/basic-auth"
+          data = {
+            password = "{{ .password }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "password"
+          remoteRef = {
+            key = "/ollama/admin_password"
+          }
+        }
+      ]
+    }
   }
 }

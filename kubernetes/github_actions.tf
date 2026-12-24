@@ -18,13 +18,41 @@ resource "kubernetes_namespace_v1" "github_actions_runner" {
   }
 }
 
-resource "kubernetes_secret_v1" "controller_manager" {
-  metadata {
-    name      = "controller-manager"
-    namespace = kubernetes_namespace_v1.github_actions_runner.id
-  }
-  data = {
-    github_token = data.aws_ssm_parameter.github_arc_token.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "platform").
+resource "kubernetes_manifest" "controller_manager" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "controller-manager"
+      namespace = kubernetes_namespace_v1.github_actions_runner.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = kubernetes_manifest.ssm_store["platform"].manifest.kind
+        name = kubernetes_manifest.ssm_store["platform"].manifest.metadata.name
+      }
+      target = {
+        name           = "controller-manager"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            github_token = "{{ .github_token }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "github_token"
+          remoteRef = {
+            key = "/github/github_arc"
+          }
+        }
+      ]
+    }
   }
 }
 

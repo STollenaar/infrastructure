@@ -70,7 +70,7 @@ resource "kubernetes_deployment" "qbittorrent" {
           }
           env_from {
             secret_ref {
-              name = kubernetes_secret.surfshark.metadata.0.name
+              name = kubernetes_manifest.surfshark.manifest.spec.target.name
             }
           }
           env {
@@ -260,15 +260,61 @@ resource "kubernetes_manifest" "qbittorrent_virtualserver" {
   }
 }
 
-resource "kubernetes_secret" "surfshark" {
-  metadata {
-    name      = "surfshark-openvpn"
-    namespace = kubernetes_namespace.jellyfin.id
-  }
-  data = {
-    OPENVPN_PASSWORD      = data.aws_ssm_parameter.surfshark_openvpn_password.value
-    OPENVPN_USER          = data.aws_ssm_parameter.surfshark_openvpn_user.value
-    WIREGUARD_PRIVATE_KEY = data.aws_ssm_parameter.surfshark_wireguard_private_key.value
-    WIREGUARD_PUBLIC      = data.aws_ssm_parameter.surfshark_wireguard_public_key.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "jellyfin").
+resource "kubernetes_manifest" "surfshark" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "surfshark-openvpn"
+      namespace = kubernetes_namespace.jellyfin.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "surfshark-openvpn"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            OPENVPN_PASSWORD      = "{{ .OPENVPN_PASSWORD }}"
+            OPENVPN_USER          = "{{ .OPENVPN_USER }}"
+            WIREGUARD_PRIVATE_KEY = "{{ .WIREGUARD_PRIVATE_KEY }}"
+            WIREGUARD_PUBLIC      = "{{ .WIREGUARD_PUBLIC }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "OPENVPN_PASSWORD"
+          remoteRef = {
+            key = "/surfshark/openvpn/password"
+          }
+        },
+        {
+          secretKey = "OPENVPN_USER"
+          remoteRef = {
+            key = "/surfshark/openvpn/user"
+          }
+        },
+        {
+          secretKey = "WIREGUARD_PRIVATE_KEY"
+          remoteRef = {
+            key = "/surfshark/wireguard/private_key"
+          }
+        },
+        {
+          secretKey = "WIREGUARD_PUBLIC"
+          remoteRef = {
+            key = "/surfshark/wireguard/public_key"
+          }
+        }
+      ]
+    }
   }
 }

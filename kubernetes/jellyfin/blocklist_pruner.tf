@@ -87,7 +87,7 @@ resource "kubernetes_cron_job_v1" "blocklist_pruner" {
               # Reuses decluttarr's credentials rather than duplicating them.
               env_from {
                 secret_ref {
-                  name = kubernetes_secret_v1.decluttarr_secrets.metadata[0].name
+                  name = kubernetes_manifest.decluttarr_secrets.manifest.spec.target.name
                 }
               }
               env {

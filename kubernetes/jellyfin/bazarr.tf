@@ -42,7 +42,7 @@ resource "kubernetes_deployment" "bazarr" {
             name = "POSTGRES_PASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
                 key  = "password"
               }
             }
@@ -141,7 +141,7 @@ resource "kubernetes_job_v1" "bazarr_init" {
             name = "PGPASSWORD"
             value_from {
               secret_key_ref {
-                name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+                name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
                 key  = "password"
               }
             }

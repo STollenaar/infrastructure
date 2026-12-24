@@ -1,14 +1,39 @@
-resource "kubernetes_secret_v1" "postgres_superuser" {
-  metadata {
-    name      = "postgres-credentials"
-    namespace = kubernetes_namespace.ollama.id
-  }
-
-  type = "kubernetes.io/basic-auth"
-
-  data = {
-    username = "postgres"
-    password = data.aws_ssm_parameter.postgres_password.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "ollama").
+resource "kubernetes_manifest" "postgres_superuser" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "postgres-credentials"
+      namespace = kubernetes_namespace.ollama.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "postgres-credentials"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "kubernetes.io/basic-auth"
+          data = {
+            password = "{{ .password }}"
+            username = "postgres"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "password"
+          remoteRef = {
+            key = "/ollama/postgres/password"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -26,7 +51,7 @@ resource "kubernetes_manifest" "cnpg_cluster" {
       primaryUpdateStrategy = "unsupervised"
 
       superuserSecret = {
-        name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+        name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
       }
       enableSuperuserAccess = true
 

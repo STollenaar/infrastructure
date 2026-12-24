@@ -12,7 +12,7 @@ resource "kubernetes_manifest" "cnpg_cluster" {
       primaryUpdateStrategy = "unsupervised"
 
       superuserSecret = {
-        name = kubernetes_secret_v1.postgres_superuser.metadata.0.name
+        name = kubernetes_manifest.postgres_superuser.manifest.spec.target.name
       }
       enableSuperuserAccess = true
       # enablePodMonitor is deprecated in CNPG and its generated PodMonitor
@@ -39,7 +39,7 @@ resource "kubernetes_manifest" "cnpg_cluster" {
             # bucket            = "stollenaar-discordbots"
             # region            = "ca-east-006"
             # s3ForcePathStyle  = "true"
-            # credentialsSecret = kubernetes_secret_v1.postgres_backup.metadata.0.name
+            # credentialsSecret = kubernetes_manifest.postgres_backup.manifest.spec.target.name
             # endpoint          = "s3.ca-east-006.backblazeb2.com"
             barmanObjectName = "backblaze"
           }
@@ -49,32 +49,88 @@ resource "kubernetes_manifest" "cnpg_cluster" {
   }
 }
 
-resource "kubernetes_secret_v1" "postgres_superuser" {
-  metadata {
-    name      = "postgres-credentials"
-    namespace = kubernetes_namespace.jellyfin.id
-  }
-
-  type = "Opaque"
-
-  data = {
-    username = "postgres"
-    password = data.aws_ssm_parameter.postgres_password.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "jellyfin").
+resource "kubernetes_manifest" "postgres_superuser" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "postgres-credentials"
+      namespace = kubernetes_namespace.jellyfin.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "postgres-credentials"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            password = "{{ .password }}"
+            username = "postgres"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "password"
+          remoteRef = {
+            key = "/jellyfin/postgres/password"
+          }
+        }
+      ]
+    }
   }
 }
 
-resource "kubernetes_secret_v1" "postgres_backup" {
-  metadata {
-    name      = "postgres-backup-credentials"
-    namespace = kubernetes_namespace.jellyfin.id
-  }
-
-  type = "Opaque"
-
-  data = {
-    ACCESS_KEY_ID     = data.aws_ssm_parameter.backblaze_access_key.value
-    ACCESS_SECRET_KEY = data.aws_ssm_parameter.backblaze_access_secret_key.value
-    ACCESS_REGION     = "ca-east-006"
+# Synced from SSM by External Secrets (ssm_broker.tf, group "jellyfin").
+resource "kubernetes_manifest" "postgres_backup" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "postgres-backup-credentials"
+      namespace = kubernetes_namespace.jellyfin.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "postgres-backup-credentials"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            ACCESS_KEY_ID     = "{{ .ACCESS_KEY_ID }}"
+            ACCESS_REGION     = "ca-east-006"
+            ACCESS_SECRET_KEY = "{{ .ACCESS_SECRET_KEY }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "ACCESS_KEY_ID"
+          remoteRef = {
+            key = "/backblaze/access_key_id"
+          }
+        },
+        {
+          secretKey = "ACCESS_SECRET_KEY"
+          remoteRef = {
+            key = "/backblaze/access_secret_key"
+          }
+        }
+      ]
+    }
   }
 }
 
@@ -93,11 +149,11 @@ resource "kubernetes_manifest" "barman_object_store" {
         destinationPath = "s3://stollenaar-discordbots/jellyfin/postgres"
         s3Credentials = {
           accessKeyId = {
-            name = kubernetes_secret_v1.postgres_backup.metadata.0.name
+            name = kubernetes_manifest.postgres_backup.manifest.spec.target.name
             key  = "ACCESS_KEY_ID"
           }
           secretAccessKey = {
-            name = kubernetes_secret_v1.postgres_backup.metadata.0.name
+            name = kubernetes_manifest.postgres_backup.manifest.spec.target.name
             key  = "ACCESS_SECRET_KEY"
           }
         }

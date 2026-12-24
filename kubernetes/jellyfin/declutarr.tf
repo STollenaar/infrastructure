@@ -46,7 +46,7 @@ resource "kubernetes_deployment" "decluttarr" {
 
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.decluttarr_secrets.metadata[0].name
+              name = kubernetes_manifest.decluttarr_secrets.manifest.spec.target.name
             }
           }
 
@@ -183,16 +183,55 @@ resource "kubernetes_config_map_v1" "decluttarr_config" {
   }
 }
 
-resource "kubernetes_secret_v1" "decluttarr_secrets" {
-  metadata {
-    name      = "decluttarr-secrets"
-    namespace = kubernetes_namespace.jellyfin.id
-  }
-
-  data = {
-    RADARR_KEY           = data.aws_ssm_parameter.radarr_api_key.value
-    SONARR_KEY           = data.aws_ssm_parameter.sonarr_api_key.value
-    QBITTORRENT_USERNAME = "admin"
-    QBITTORRENT_PASSWORD = data.aws_ssm_parameter.qbittorrent_password.value
+# Synced from SSM by External Secrets (ssm_broker.tf, group "jellyfin").
+resource "kubernetes_manifest" "decluttarr_secrets" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "decluttarr-secrets"
+      namespace = kubernetes_namespace.jellyfin.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "decluttarr-secrets"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "Opaque"
+          data = {
+            QBITTORRENT_PASSWORD = "{{ .QBITTORRENT_PASSWORD }}"
+            QBITTORRENT_USERNAME = "admin"
+            RADARR_KEY           = "{{ .RADARR_KEY }}"
+            SONARR_KEY           = "{{ .SONARR_KEY }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "RADARR_KEY"
+          remoteRef = {
+            key = "/jellyfin/radarr/api_key"
+          }
+        },
+        {
+          secretKey = "SONARR_KEY"
+          remoteRef = {
+            key = "/jellyfin/sonarr/api_key"
+          }
+        },
+        {
+          secretKey = "QBITTORRENT_PASSWORD"
+          remoteRef = {
+            key = "/jellyfin/qbittorrent/password"
+          }
+        }
+      ]
+    }
   }
 }

@@ -251,17 +251,43 @@ resource "kubernetes_manifest" "diplomacy_virtualserver" {
 // secret type with the htpasswd file under the "htpasswd" key, rather than the
 // Opaque/"auth" layout that ingress-nginx expected. The SSM value itself is an
 // unchanged htpasswd file.
-resource "kubernetes_secret_v1" "diplomacy_basic_auth" {
-  metadata {
-    name      = "diplomacy-basic-auth"
-    namespace = kubernetes_namespace_v1.diplomacy.id
+# Synced from SSM by External Secrets (ssm_broker.tf); the parameter holds the
+# finished htpasswd line.
+resource "kubernetes_manifest" "diplomacy_basic_auth" {
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "diplomacy-basic-auth"
+      namespace = kubernetes_namespace_v1.diplomacy.id
+    }
+    spec = {
+      refreshInterval = "1h"
+      secretStoreRef = {
+        kind = var.ssm_store.kind
+        name = var.ssm_store.name
+      }
+      target = {
+        name           = "diplomacy-basic-auth"
+        creationPolicy = "Owner"
+        template = {
+          engineVersion = "v2"
+          type          = "nginx.org/htpasswd"
+          data = {
+            htpasswd = "{{ .htpasswd }}"
+          }
+        }
+      }
+      data = [
+        {
+          secretKey = "htpasswd"
+          remoteRef = {
+            key = "/diplomacy/password"
+          }
+        }
+      ]
+    }
   }
-
-  data = {
-    "htpasswd" = data.aws_ssm_parameter.diplomacy_auth.value
-  }
-
-  type = "nginx.org/htpasswd"
 }
 
 resource "kubernetes_manifest" "diplomacy_basic_auth_policy" {
@@ -274,7 +300,7 @@ resource "kubernetes_manifest" "diplomacy_basic_auth_policy" {
     }
     spec = {
       basicAuth = {
-        secret = kubernetes_secret_v1.diplomacy_basic_auth.metadata.0.name
+        secret = kubernetes_manifest.diplomacy_basic_auth.manifest.spec.target.name
         realm  = "Authentication Required"
       }
     }
