@@ -5,6 +5,7 @@ locals {
     "diplomacy",
     "renovate",
     "external-ip",
+    "familytree",
     "stable-diffusion",
     "pennymoon",
     "factorio-archipelago",
