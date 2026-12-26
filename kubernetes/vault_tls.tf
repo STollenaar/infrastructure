@@ -79,23 +79,23 @@ resource "kubernetes_manifest" "vault_server_tls" {
     kind       = "Certificate"
     metadata = {
       name      = local.vault_tls_secret
-      namespace = kubernetes_namespace.vault.id
+      namespace = kubernetes_namespace_v1.vault.id
     }
     spec = {
       secretName  = local.vault_tls_secret
-      commonName  = "vault.${kubernetes_namespace.vault.id}.svc"
+      commonName  = "vault.${kubernetes_namespace_v1.vault.id}.svc"
       duration    = "43800h" # 5y
       renewBefore = "720h"
       privateKey  = { algorithm = "ECDSA", size = 256, rotationPolicy = "Always" }
       usages      = ["server auth", "digital signature", "key encipherment"]
       dnsNames = [
         "vault",
-        "vault.${kubernetes_namespace.vault.id}",
-        "vault.${kubernetes_namespace.vault.id}.svc",
-        "vault.${kubernetes_namespace.vault.id}.svc.cluster.local",
+        "vault.${kubernetes_namespace_v1.vault.id}",
+        "vault.${kubernetes_namespace_v1.vault.id}.svc",
+        "vault.${kubernetes_namespace_v1.vault.id}.svc.cluster.local",
         "vault-internal",
         "*.vault-internal",
-        "*.vault-internal.${kubernetes_namespace.vault.id}.svc.cluster.local",
+        "*.vault-internal.${kubernetes_namespace_v1.vault.id}.svc.cluster.local",
       ]
       ipAddresses = ["127.0.0.1"]
       issuerRef   = { kind = "ClusterIssuer", name = kubernetes_manifest.vault_internal_ca.manifest.metadata.name }

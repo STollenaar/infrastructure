@@ -1,8 +1,8 @@
 
-resource "kubernetes_deployment" "bazarr" {
+resource "kubernetes_deployment_v1" "bazarr" {
   metadata {
     name      = "bazarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "bazarr"
     }
@@ -35,7 +35,7 @@ resource "kubernetes_deployment" "bazarr" {
 
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.bazarr_env.metadata.0.name
+              name = kubernetes_config_map_v1.bazarr_env.metadata.0.name
             }
           }
           env {
@@ -69,21 +69,21 @@ resource "kubernetes_deployment" "bazarr" {
         volume {
           name = "config"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.bazarr_config.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.bazarr_config.metadata.0.name
           }
         }
 
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
 
         volume {
           name = "shows"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_shows.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_shows.metadata.0.name
           }
         }
       }
@@ -94,10 +94,10 @@ resource "kubernetes_deployment" "bazarr" {
   }
 }
 
-resource "kubernetes_config_map" "bazarr_env" {
+resource "kubernetes_config_map_v1" "bazarr_env" {
   metadata {
     name      = "bazarr-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   data = {
@@ -105,7 +105,7 @@ resource "kubernetes_config_map" "bazarr_env" {
     PGID              = "1000"
     TZ                = "UTC"
     POSTGRES_ENABLED  = "true"
-    POSTGRES_HOST     = "postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local"
+    POSTGRES_HOST     = "postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local"
     POSTGRES_PORT     = "5432"
     POSTGRES_DATABASE = "bazarr-main"
     POSTGRES_USERNAME = "postgres"
@@ -117,7 +117,7 @@ resource "kubernetes_job_v1" "bazarr_init" {
   depends_on = [kubernetes_manifest.cnpg_cluster]
   metadata {
     name      = "bazarr-init"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "bazarr"
     }
@@ -135,7 +135,7 @@ resource "kubernetes_job_v1" "bazarr_init" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'bazarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres bazarr-main"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'bazarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres bazarr-main"
           ]
           env {
             name = "PGPASSWORD"
@@ -157,10 +157,10 @@ resource "kubernetes_job_v1" "bazarr_init" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "bazarr_config" {
+resource "kubernetes_persistent_volume_claim_v1" "bazarr_config" {
   metadata {
     name      = "bazarr-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
@@ -174,15 +174,15 @@ resource "kubernetes_persistent_volume_claim" "bazarr_config" {
   }
 }
 
-resource "kubernetes_service" "bazarr" {
+resource "kubernetes_service_v1" "bazarr" {
   metadata {
     name      = "bazarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
     selector = {
-      app = kubernetes_deployment.bazarr.metadata.0.labels.app
+      app = kubernetes_deployment_v1.bazarr.metadata.0.labels.app
     }
 
     port {
@@ -199,7 +199,7 @@ resource "kubernetes_manifest" "bazarr_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "bazarr"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -215,7 +215,7 @@ resource "kubernetes_manifest" "bazarr_virtualserver" {
       }
       upstreams = [{
         name    = "bazarr"
-        service = kubernetes_service.bazarr.metadata.0.name
+        service = kubernetes_service_v1.bazarr.metadata.0.name
         port    = 6767
       }]
       routes = [{

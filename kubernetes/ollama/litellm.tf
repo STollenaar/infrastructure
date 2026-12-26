@@ -1,7 +1,7 @@
-resource "kubernetes_config_map" "litellm_config" {
+resource "kubernetes_config_map_v1" "litellm_config" {
   metadata {
     name      = "litellm-config"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "litellm"
     }
@@ -11,10 +11,10 @@ resource "kubernetes_config_map" "litellm_config" {
   }
 }
 
-resource "kubernetes_deployment" "litellm" {
+resource "kubernetes_deployment_v1" "litellm" {
   metadata {
     name      = "litellm"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "litellm"
     }
@@ -35,7 +35,7 @@ resource "kubernetes_deployment" "litellm" {
           app = "litellm"
         }
         annotations = {
-          "checksum/config" = sha256(kubernetes_config_map.litellm_config.data["config.yaml"])
+          "checksum/config" = sha256(kubernetes_config_map_v1.litellm_config.data["config.yaml"])
         }
       }
 
@@ -45,7 +45,7 @@ resource "kubernetes_deployment" "litellm" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'litellm'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local -U postgres litellm"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'litellm'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local -U postgres litellm"
           ]
           env {
             name = "PGPASSWORD"
@@ -71,13 +71,13 @@ resource "kubernetes_deployment" "litellm" {
           # openai provider appends /chat/completions to api_base.
           env {
             name  = "LLAMA_SWAP_BASE_URL"
-            value = "http://${kubernetes_service.llama_swap.metadata.0.name}.${kubernetes_namespace.ollama.id}.svc.cluster.local:8080/v1"
+            value = "http://${kubernetes_service_v1.llama_swap.metadata.0.name}.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local:8080/v1"
           }
           # Left in place so conf/litellm/config.yaml can be pointed back at ollama
           # by swapping the api_base references, without redeploying litellm.
           env {
             name  = "OLLAMA_BASE_URL"
-            value = "http://${kubernetes_service.ollama.metadata.0.name}.${kubernetes_namespace.ollama.id}.svc.cluster.local:11434"
+            value = "http://${kubernetes_service_v1.ollama.metadata.0.name}.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local:11434"
           }
           env {
             name = "LITELLM_MASTER_KEY"
@@ -99,7 +99,7 @@ resource "kubernetes_deployment" "litellm" {
           }
           env {
             name  = "DATABASE_URL"
-            value = "postgresql://postgres:$(PGPASSWORD)@postgres-rw.${kubernetes_namespace.ollama.id}.svc.cluster.local:5432/litellm"
+            value = "postgresql://postgres:$(PGPASSWORD)@postgres-rw.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local:5432/litellm"
           }
           env {
             name  = "STORE_MODEL_IN_DB"
@@ -127,7 +127,7 @@ resource "kubernetes_deployment" "litellm" {
           name = "litellm-config"
 
           config_map {
-            name = kubernetes_config_map.litellm_config.metadata.0.name
+            name = kubernetes_config_map_v1.litellm_config.metadata.0.name
           }
         }
       }
@@ -135,10 +135,10 @@ resource "kubernetes_deployment" "litellm" {
   }
 }
 
-resource "kubernetes_service" "litellm" {
+resource "kubernetes_service_v1" "litellm" {
   metadata {
     name      = "litellm-service"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "litellm"
     }
@@ -163,7 +163,7 @@ resource "kubernetes_manifest" "litellm_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "litellm"
-      namespace = kubernetes_namespace.ollama.id
+      namespace = kubernetes_namespace_v1.ollama.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -179,7 +179,7 @@ resource "kubernetes_manifest" "litellm_virtualserver" {
       }
       upstreams = [{
         name    = "litellm"
-        service = kubernetes_service.litellm.metadata.0.name
+        service = kubernetes_service_v1.litellm.metadata.0.name
         port    = 4000
         # nginx's 60s default cut requests off mid-generation with a 504: the 27B
         # runs at ~8 tok/s on Vulkan and thinks before answering, so a reply can
@@ -210,7 +210,7 @@ resource "kubernetes_manifest" "litellm_credentials" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "litellm-credentials"
-      namespace = kubernetes_namespace.ollama.id
+      namespace = kubernetes_namespace_v1.ollama.id
     }
     spec = {
       refreshInterval = "1h"

@@ -127,7 +127,7 @@ locals {
 resource "kubernetes_persistent_volume_claim_v1" "sd_models_pvc" {
   metadata {
     name      = "sd-models"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "stable-diffusion"
     }
@@ -147,7 +147,7 @@ resource "kubernetes_persistent_volume_claim_v1" "sd_models_pvc" {
 resource "kubernetes_config_map_v1" "llama_swap_config" {
   metadata {
     name      = "llama-swap-config"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "llama-swap"
     }
@@ -227,10 +227,10 @@ resource "kubernetes_config_map_v1" "llama_swap_config" {
   }
 }
 
-resource "kubernetes_deployment" "llama_swap" {
+resource "kubernetes_deployment_v1" "llama_swap" {
   metadata {
     name      = "llama-swap"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "llama-swap"
     }
@@ -376,10 +376,10 @@ resource "kubernetes_deployment" "llama_swap" {
   }
 }
 
-resource "kubernetes_service" "llama_swap" {
+resource "kubernetes_service_v1" "llama_swap" {
   metadata {
     name      = "llama-swap"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
 
   spec {

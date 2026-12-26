@@ -25,7 +25,7 @@ resource "kubernetes_service_account_v1" "external_dns_public" {
 }
 
 # Cluster Role
-resource "kubernetes_cluster_role" "external_dns" {
+resource "kubernetes_cluster_role_v1" "external_dns" {
   metadata {
     name = "external-dns"
     labels = {
@@ -56,7 +56,7 @@ resource "kubernetes_cluster_role" "external_dns" {
 }
 
 # Cluster Role Binding
-resource "kubernetes_cluster_role_binding" "external_dns_viewer" {
+resource "kubernetes_cluster_role_binding_v1" "external_dns_viewer" {
   metadata {
     name = "external-dns-viewer"
     labels = {
@@ -67,7 +67,7 @@ resource "kubernetes_cluster_role_binding" "external_dns_viewer" {
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "ClusterRole"
-    name      = kubernetes_cluster_role.external_dns.metadata.0.name
+    name      = kubernetes_cluster_role_v1.external_dns.metadata.0.name
   }
 
   subject {
@@ -78,7 +78,7 @@ resource "kubernetes_cluster_role_binding" "external_dns_viewer" {
 }
 
 # Deployment
-resource "kubernetes_deployment" "external_dns_public" {
+resource "kubernetes_deployment_v1" "external_dns_public" {
   # --policy=sync (required explicitly since v0.24.0): an empty DNSEndpoint
   # list deletes every record. Start only once NIC is running and writing the upstream group.
   depends_on = [helm_release.nginx_ingress]
@@ -255,7 +255,7 @@ resource "kubernetes_cron_job_v1" "restart_external_dns" {
 
               command = [
                 "kubectl", "rollout", "restart",
-                "deployment/${kubernetes_deployment.external_dns_public.metadata.0.name}",
+                "deployment/${kubernetes_deployment_v1.external_dns_public.metadata.0.name}",
                 "-n", kubernetes_namespace_v1.external_dns.id
               ]
             }

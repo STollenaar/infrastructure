@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "monitoring" {
+resource "kubernetes_namespace_v1" "monitoring" {
   metadata {
     annotations = {
       name                          = "monitoring"
@@ -43,7 +43,7 @@ resource "helm_release" "prometheus_operator" {
   chart       = "kube-prometheus-stack"
   repository  = "https://prometheus-community.github.io/helm-charts"
   version     = "96.9.4"
-  namespace   = kubernetes_namespace.monitoring.id
+  namespace   = kubernetes_namespace_v1.monitoring.id
   timeout     = 300
   wait        = false
   max_history = 5
@@ -64,7 +64,7 @@ resource "kubernetes_manifest" "grafana_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "grafana"
-      namespace = kubernetes_namespace.monitoring.id
+      namespace = kubernetes_namespace_v1.monitoring.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -107,7 +107,7 @@ resource "helm_release" "nvidia_gpu_exporter" {
   repository = "https://utkuozdemir.org/helm-charts"
   chart      = "nvidia-gpu-exporter"
   version    = "1.0.2" # Update to the latest version if needed
-  namespace  = kubernetes_namespace.monitoring.id
+  namespace  = kubernetes_namespace_v1.monitoring.id
 
   max_history = 5
 
@@ -131,7 +131,7 @@ resource "kubernetes_manifest" "monitoring_external_secret" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "ecr-auth"
-      namespace = kubernetes_namespace.monitoring.id
+      namespace = kubernetes_namespace_v1.monitoring.id
     }
     spec = {
       secretStoreRef = {
@@ -162,7 +162,7 @@ resource "kubernetes_manifest" "monitoring_external_secret" {
 resource "kubernetes_config_map_v1" "nvidia_gpu_exporter_dashboard" {
   metadata {
     name      = "nvidia-gpu-exporter-dashboard"
-    namespace = kubernetes_namespace.monitoring.id
+    namespace = kubernetes_namespace_v1.monitoring.id
     labels = {
       grafana_dashboard = "1"
     }
@@ -179,7 +179,7 @@ resource "kubernetes_config_map_v1" "nvidia_gpu_exporter_dashboard" {
 # hw_power_watts, ...) - see conf/grafana/intel-gpu.json.
 resource "helm_release" "xpumd" {
   name       = "xpumd"
-  namespace  = kubernetes_namespace.monitoring.id
+  namespace  = kubernetes_namespace_v1.monitoring.id
   repository = "oci://ghcr.io/intel/xpumanager/charts"
   chart      = "xpumd"
   version    = "2.4.0"
@@ -224,7 +224,7 @@ resource "helm_release" "xpumd" {
 resource "kubernetes_config_map_v1" "intel_gpu_dashboard" {
   metadata {
     name      = "intel-gpu-dashboard"
-    namespace = kubernetes_namespace.monitoring.id
+    namespace = kubernetes_namespace_v1.monitoring.id
     labels = {
       grafana_dashboard = "1"
     }
@@ -236,7 +236,7 @@ resource "kubernetes_config_map_v1" "intel_gpu_dashboard" {
 
 resource "helm_release" "loki" {
   name      = "loki"
-  namespace = kubernetes_namespace.monitoring.id
+  namespace = kubernetes_namespace_v1.monitoring.id
 
   repository = "https://grafana.github.io/helm-charts"
   chart      = "loki"
@@ -250,7 +250,7 @@ resource "helm_release" "loki" {
 # Ships container logs from every node into Loki. Without this Loki stays empty.
 resource "helm_release" "alloy" {
   name      = "alloy"
-  namespace = kubernetes_namespace.monitoring.id
+  namespace = kubernetes_namespace_v1.monitoring.id
 
   repository = "https://grafana.github.io/helm-charts"
   chart      = "alloy"

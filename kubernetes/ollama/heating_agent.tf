@@ -41,10 +41,10 @@ locals {
   }
 }
 
-resource "kubernetes_deployment" "heating_agent" {
+resource "kubernetes_deployment_v1" "heating_agent" {
   metadata {
     name      = "heating-agent"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "heating-agent"
     }
@@ -98,7 +98,7 @@ resource "kubernetes_deployment" "heating_agent" {
           }
           env {
             name  = "LITELLM_URL"
-            value = "http://${kubernetes_service.litellm.metadata.0.name}.${kubernetes_namespace.ollama.id}.svc.cluster.local:4000"
+            value = "http://${kubernetes_service_v1.litellm.metadata.0.name}.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local:4000"
           }
           # Structured output is constrained to a JSON schema; gemma4 is the model
           # set up for that (see conf/litellm/config.yaml).
@@ -109,7 +109,7 @@ resource "kubernetes_deployment" "heating_agent" {
           # What goes in the agent card, i.e. where LiteLLM sends A2A requests.
           env {
             name  = "AGENT_URL"
-            value = "http://heating-agent.${kubernetes_namespace.ollama.id}.svc.cluster.local:${local.heating_agent_port}/"
+            value = "http://heating-agent.${kubernetes_namespace_v1.ollama.id}.svc.cluster.local:${local.heating_agent_port}/"
           }
           env {
             name  = "CLIMATE_ENTITIES"
@@ -234,7 +234,7 @@ resource "kubernetes_deployment" "heating_agent" {
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.heating_agent_data.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.heating_agent_data.metadata.0.name
           }
         }
       }
@@ -245,7 +245,7 @@ resource "kubernetes_deployment" "heating_agent" {
 resource "kubernetes_config_map_v1" "heating_agent_script" {
   metadata {
     name      = "heating-agent-script"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
   data = {
     "heating-agent.py" = file("${path.module}/conf/heating-agent/heating-agent.py")
@@ -259,7 +259,7 @@ resource "kubernetes_manifest" "heating_agent" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "heating-agent"
-      namespace = kubernetes_namespace.ollama.id
+      namespace = kubernetes_namespace_v1.ollama.id
     }
     spec = {
       refreshInterval = "1h"
@@ -298,10 +298,10 @@ resource "kubernetes_manifest" "heating_agent" {
 }
 
 # Pending proposals and past decisions, so a restart does not lose what was skipped.
-resource "kubernetes_persistent_volume_claim" "heating_agent_data" {
+resource "kubernetes_persistent_volume_claim_v1" "heating_agent_data" {
   metadata {
     name      = "heating-agent-data"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -314,10 +314,10 @@ resource "kubernetes_persistent_volume_claim" "heating_agent_data" {
   }
 }
 
-resource "kubernetes_service" "heating_agent" {
+resource "kubernetes_service_v1" "heating_agent" {
   metadata {
     name      = "heating-agent"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
   spec {
     type = "ClusterIP"

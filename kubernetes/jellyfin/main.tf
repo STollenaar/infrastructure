@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "jellyfin" {
+resource "kubernetes_namespace_v1" "jellyfin" {
   metadata {
     name = "jellyfin"
     labels = {
@@ -15,7 +15,7 @@ resource "kubernetes_manifest" "jellyfin_external_secret" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "ecr-auth"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       secretStoreRef = {

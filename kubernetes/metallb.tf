@@ -10,7 +10,7 @@ data "kubernetes_nodes" "workers" {
   }
 }
 
-resource "kubernetes_namespace" "metallb_system" {
+resource "kubernetes_namespace_v1" "metallb_system" {
   metadata {
     name = "metallb-system"
 
@@ -29,7 +29,7 @@ resource "helm_release" "metallb" {
   chart     = "metallb"
   name      = "metallb"
   version   = "0.16.2"
-  namespace = kubernetes_namespace.metallb_system.id
+  namespace = kubernetes_namespace_v1.metallb_system.id
 
   max_history = 5
 
@@ -73,7 +73,7 @@ resource "kubernetes_manifest" "metallb_ip_pool" {
     kind       = "IPAddressPool"
     metadata = {
       name      = "default"
-      namespace = kubernetes_namespace.metallb_system.id
+      namespace = kubernetes_namespace_v1.metallb_system.id
     }
     spec = {
       addresses = [for ip in var.ip_range : "${ip}/32"]
@@ -89,7 +89,7 @@ resource "kubernetes_manifest" "metallb_announcement" {
     kind       = "L2Advertisement"
     metadata = {
       name      = "default"
-      namespace = kubernetes_namespace.metallb_system.id
+      namespace = kubernetes_namespace_v1.metallb_system.id
     }
   }
 }

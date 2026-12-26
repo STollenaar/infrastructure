@@ -20,7 +20,7 @@
 resource "kubernetes_cron_job_v1" "blocklist_pruner" {
   metadata {
     name      = "blocklist-pruner"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "blocklist-pruner"
     }
@@ -92,15 +92,15 @@ resource "kubernetes_cron_job_v1" "blocklist_pruner" {
               }
               env {
                 name  = "SONARR_URL"
-                value = "http://${kubernetes_service.sonarr.metadata.0.name}:8989"
+                value = "http://${kubernetes_service_v1.sonarr.metadata.0.name}:8989"
               }
               env {
                 name  = "RADARR_URL"
-                value = "http://${kubernetes_service.radarr.metadata.0.name}:7878"
+                value = "http://${kubernetes_service_v1.radarr.metadata.0.name}:7878"
               }
               env {
                 name  = "QBITTORRENT_URL"
-                value = "http://${kubernetes_service.qbittorrent.metadata.0.name}:8080"
+                value = "http://${kubernetes_service_v1.qbittorrent.metadata.0.name}:8080"
               }
 
               volume_mount {
@@ -129,7 +129,7 @@ resource "kubernetes_cron_job_v1" "blocklist_pruner" {
             volume {
               name = "state"
               persistent_volume_claim {
-                claim_name = kubernetes_persistent_volume_claim.blocklist_pruner_state.metadata[0].name
+                claim_name = kubernetes_persistent_volume_claim_v1.blocklist_pruner_state.metadata[0].name
               }
             }
           }
@@ -148,7 +148,7 @@ resource "kubernetes_cron_job_v1" "blocklist_pruner" {
 resource "kubernetes_config_map_v1" "blocklist_pruner_script" {
   metadata {
     name      = "blocklist-pruner-script"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "blocklist-pruner.py" = file("${path.module}/conf/blocklist-pruner.py")
@@ -158,10 +158,10 @@ resource "kubernetes_config_map_v1" "blocklist_pruner_script" {
 # Holds which blocklist ids this job created, and when. Losing this file does not
 # break anything - it only means the blocks pending at that moment stop being
 # tracked and stay permanent, the same as a bad-format block.
-resource "kubernetes_persistent_volume_claim" "blocklist_pruner_state" {
+resource "kubernetes_persistent_volume_claim_v1" "blocklist_pruner_state" {
   metadata {
     name      = "blocklist-pruner-state"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"

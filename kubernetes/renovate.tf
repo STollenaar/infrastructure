@@ -3,7 +3,7 @@ resource "kubernetes_namespace_v1" "renovate" {
     name = "renovate"
   }
 }
-resource "kubernetes_config_map" "renovate_config" {
+resource "kubernetes_config_map_v1" "renovate_config" {
   metadata {
     name      = "renovate-config"
     namespace = kubernetes_namespace_v1.renovate.id
@@ -137,7 +137,7 @@ resource "kubernetes_cron_job_v1" "renovate_bot" {
               name = "config-volume"
 
               config_map {
-                name = kubernetes_config_map.renovate_config.metadata[0].name
+                name = kubernetes_config_map_v1.renovate_config.metadata[0].name
               }
             }
 

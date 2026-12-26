@@ -15,10 +15,10 @@
 # container installs ffmpeg and psycopg on start, the same way the other jobs here
 # run plain python images with a mounted script.
 
-resource "kubernetes_deployment" "media_qc" {
+resource "kubernetes_deployment_v1" "media_qc" {
   metadata {
     name      = "media-qc"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "media-qc"
     }
@@ -54,7 +54,7 @@ resource "kubernetes_deployment" "media_qc" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'media_qc'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres media_qc"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'media_qc'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres media_qc"
           ]
           env {
             name = "PGPASSWORD"
@@ -94,11 +94,11 @@ resource "kubernetes_deployment" "media_qc" {
           }
           env {
             name  = "DATABASE_URL"
-            value = "postgresql://postgres:$(PGPASSWORD)@postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local:5432/media_qc"
+            value = "postgresql://postgres:$(PGPASSWORD)@postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local:5432/media_qc"
           }
           env {
             name  = "RADARR_URL"
-            value = "http://${kubernetes_service.radarr.metadata.0.name}:7878"
+            value = "http://${kubernetes_service_v1.radarr.metadata.0.name}:7878"
           }
           env {
             name = "RADARR_KEY"
@@ -206,19 +206,19 @@ resource "kubernetes_deployment" "media_qc" {
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.media_qc_data.metadata[0].name
+            claim_name = kubernetes_persistent_volume_claim_v1.media_qc_data.metadata[0].name
           }
         }
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
         volume {
           name = "anime"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_anime_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_anime_movies.metadata.0.name
           }
         }
       }
@@ -232,7 +232,7 @@ resource "kubernetes_deployment" "media_qc" {
 resource "kubernetes_config_map_v1" "media_qc_script" {
   metadata {
     name      = "media-qc-script"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "media-qc.py" = file("${path.module}/conf/media-qc.py")
@@ -262,7 +262,7 @@ resource "kubernetes_manifest" "media_qc" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "media-qc"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       refreshInterval = "1h"
@@ -308,10 +308,10 @@ resource "kubernetes_manifest" "media_qc" {
 }
 
 # Frames of flagged movies, shown on the review page. Clean scans keep none.
-resource "kubernetes_persistent_volume_claim" "media_qc_data" {
+resource "kubernetes_persistent_volume_claim_v1" "media_qc_data" {
   metadata {
     name      = "media-qc-data"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -324,10 +324,10 @@ resource "kubernetes_persistent_volume_claim" "media_qc_data" {
   }
 }
 
-resource "kubernetes_service" "media_qc" {
+resource "kubernetes_service_v1" "media_qc" {
   metadata {
     name      = "media-qc"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -343,10 +343,10 @@ resource "kubernetes_service" "media_qc" {
 # One-time scan of the movies already on disk. The endpoint only queues files that
 # are not queued yet, so re-running this (e.g. after the Job is deleted) is harmless.
 resource "kubernetes_job_v1" "media_qc_backfill" {
-  depends_on = [kubernetes_deployment.media_qc]
+  depends_on = [kubernetes_deployment_v1.media_qc]
   metadata {
     name      = "media-qc-backfill"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "media-qc-backfill"
     }
@@ -367,7 +367,7 @@ resource "kubernetes_job_v1" "media_qc_backfill" {
           # The service installs its packages on start, so give it a few minutes.
           args = [
             "-fsS", "--retry", "30", "--retry-delay", "10", "--retry-all-errors",
-            "-X", "POST", "http://${kubernetes_service.media_qc.metadata.0.name}:8080/api/backfill"
+            "-X", "POST", "http://${kubernetes_service_v1.media_qc.metadata.0.name}:8080/api/backfill"
           ]
         }
       }
@@ -382,7 +382,7 @@ resource "kubernetes_manifest" "media_qc_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "media-qc"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -398,7 +398,7 @@ resource "kubernetes_manifest" "media_qc_virtualserver" {
       }
       upstreams = [{
         name    = "media-qc"
-        service = kubernetes_service.media_qc.metadata.0.name
+        service = kubernetes_service_v1.media_qc.metadata.0.name
         port    = 8080
         # A Reject talks to Radarr; leave room for it.
         "read-timeout" = "120s"

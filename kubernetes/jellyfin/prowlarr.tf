@@ -1,8 +1,8 @@
-resource "kubernetes_deployment" "prowlarr" {
+resource "kubernetes_deployment_v1" "prowlarr" {
   depends_on = [kubernetes_job_v1.prowlarr_init]
   metadata {
     name      = "prowlarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "prowlarr"
     }
@@ -20,7 +20,7 @@ resource "kubernetes_deployment" "prowlarr" {
     template {
       metadata {
         annotations = {
-          "configmap-hash" = sha256(jsonencode(kubernetes_config_map.prowlarr_custom_indexers.data))
+          "configmap-hash" = sha256(jsonencode(kubernetes_config_map_v1.prowlarr_custom_indexers.data))
         }
         labels = {
           "app" = "prowlarr"
@@ -61,7 +61,7 @@ resource "kubernetes_deployment" "prowlarr" {
           name  = "prowlarr"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.prowlarr_env.metadata.0.name
+              name = kubernetes_config_map_v1.prowlarr_env.metadata.0.name
             }
           }
           env {
@@ -88,19 +88,19 @@ resource "kubernetes_deployment" "prowlarr" {
         volume {
           name = "config"
           config_map {
-            name = kubernetes_config_map.prowlarr_cm.metadata.0.name
+            name = kubernetes_config_map_v1.prowlarr_cm.metadata.0.name
           }
         }
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.prowlarr_data.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.prowlarr_data.metadata.0.name
           }
         }
         volume {
           name = "custom-indexers"
           config_map {
-            name = kubernetes_config_map.prowlarr_custom_indexers.metadata.0.name
+            name = kubernetes_config_map_v1.prowlarr_custom_indexers.metadata.0.name
           }
         }
       }
@@ -111,10 +111,10 @@ resource "kubernetes_deployment" "prowlarr" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "prowlarr_data" {
+resource "kubernetes_persistent_volume_claim_v1" "prowlarr_data" {
   metadata {
     name      = "prowlarr-data"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -127,10 +127,10 @@ resource "kubernetes_persistent_volume_claim" "prowlarr_data" {
   }
 }
 
-resource "kubernetes_service" "prowlarr" {
+resource "kubernetes_service_v1" "prowlarr" {
   metadata {
     name      = "prowlarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -142,14 +142,14 @@ resource "kubernetes_service" "prowlarr" {
     }
   }
   depends_on = [
-    kubernetes_deployment.prowlarr
+    kubernetes_deployment_v1.prowlarr
   ]
 }
 
-resource "kubernetes_config_map" "prowlarr_env" {
+resource "kubernetes_config_map_v1" "prowlarr_env" {
   metadata {
     name      = "prowlarr-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "PUID" = 1000
@@ -158,25 +158,25 @@ resource "kubernetes_config_map" "prowlarr_env" {
   }
 }
 
-resource "kubernetes_config_map" "prowlarr_cm" {
+resource "kubernetes_config_map_v1" "prowlarr_cm" {
   metadata {
     name      = "prowlarr-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "config.xml" = templatefile("${path.module}/conf/prowlarr_config.xml", {
-      postgres_host = "postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local"
+      postgres_host = "postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local"
     })
   }
 }
 
-resource "kubernetes_config_map" "prowlarr_custom_indexers" {
+resource "kubernetes_config_map_v1" "prowlarr_custom_indexers" {
   metadata {
     name      = "prowlarr-custom-indexers"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = { for f in fileset("${path.module}/conf/prowlarrCustomIndexers", "*") : f => templatefile("${path.module}/conf/prowlarrCustomIndexers/${f}", {
-    proxy = "${kubernetes_service.byparr.metadata.0.name}.${kubernetes_namespace.jellyfin.id}.svc.cluster.local:8889"
+    proxy = "${kubernetes_service_v1.byparr.metadata.0.name}.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local:8889"
   }) }
 }
 
@@ -184,7 +184,7 @@ resource "kubernetes_job_v1" "prowlarr_init" {
   depends_on = [kubernetes_manifest.cnpg_cluster]
   metadata {
     name      = "prowlarr-init"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "prowlarr"
     }
@@ -202,7 +202,7 @@ resource "kubernetes_job_v1" "prowlarr_init" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'prowlarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres prowlarr-main"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'prowlarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres prowlarr-main"
           ]
           env {
             name = "PGPASSWORD"
@@ -219,7 +219,7 @@ resource "kubernetes_job_v1" "prowlarr_init" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'prowlarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres prowlarr-logs"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'prowlarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres prowlarr-logs"
           ]
           env {
             name = "PGPASSWORD"
@@ -248,7 +248,7 @@ resource "kubernetes_manifest" "prowlarr_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "prowlarr"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -264,7 +264,7 @@ resource "kubernetes_manifest" "prowlarr_virtualserver" {
       }
       upstreams = [{
         name    = "prowlarr"
-        service = kubernetes_service.prowlarr.metadata.0.name
+        service = kubernetes_service_v1.prowlarr.metadata.0.name
         port    = 9696
       }]
       routes = [{

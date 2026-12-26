@@ -1,7 +1,7 @@
-resource "kubernetes_deployment" "jellyseerr" {
+resource "kubernetes_deployment_v1" "jellyseerr" {
   metadata {
     name      = "jellyseerr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "jellyseerr"
     }
@@ -29,7 +29,7 @@ resource "kubernetes_deployment" "jellyseerr" {
           name  = "jellyseerr"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.jellyseerr.metadata.0.name
+              name = kubernetes_config_map_v1.jellyseerr.metadata.0.name
             }
           }
           port {
@@ -44,13 +44,13 @@ resource "kubernetes_deployment" "jellyseerr" {
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyseerr_data.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyseerr_data.metadata.0.name
           }
         }
         volume {
           name = "settings"
           config_map {
-            name = kubernetes_config_map.jellyseer_restore_db.metadata.0.name
+            name = kubernetes_config_map_v1.jellyseer_restore_db.metadata.0.name
             items {
               key  = "settings.json"
               path = "settings.json"
@@ -65,10 +65,10 @@ resource "kubernetes_deployment" "jellyseerr" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyseerr_data" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyseerr_data" {
   metadata {
     name      = "jellyseerr-data"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -81,10 +81,10 @@ resource "kubernetes_persistent_volume_claim" "jellyseerr_data" {
   }
 }
 
-resource "kubernetes_service" "jellyseerr" {
+resource "kubernetes_service_v1" "jellyseerr" {
   metadata {
     name      = "jellyseerr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -98,7 +98,7 @@ resource "kubernetes_service" "jellyseerr" {
     }
   }
   depends_on = [
-    kubernetes_deployment.jellyseerr
+    kubernetes_deployment_v1.jellyseerr
   ]
 }
 
@@ -109,7 +109,7 @@ resource "kubernetes_manifest" "jellyseerr_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jellyseerr"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -125,7 +125,7 @@ resource "kubernetes_manifest" "jellyseerr_virtualserver" {
       }
       upstreams = [{
         name    = "jellyseerr"
-        service = kubernetes_service.jellyseerr.metadata.0.name
+        service = kubernetes_service_v1.jellyseerr.metadata.0.name
         port    = 5055
       }]
       routes = [{
@@ -146,7 +146,7 @@ resource "kubernetes_manifest" "jellyseerr_public_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jellyseerr-public"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -165,7 +165,7 @@ resource "kubernetes_manifest" "jellyseerr_public_virtualserver" {
       }
       upstreams = [{
         name    = "jellyseerr"
-        service = kubernetes_service.jellyseerr.metadata.0.name
+        service = kubernetes_service_v1.jellyseerr.metadata.0.name
         port    = 5055
       }]
       routes = [{
@@ -178,10 +178,10 @@ resource "kubernetes_manifest" "jellyseerr_public_virtualserver" {
   }
 }
 
-resource "kubernetes_config_map" "jellyseerr" {
+resource "kubernetes_config_map_v1" "jellyseerr" {
   metadata {
     name      = "jellyseerr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "LOG_LEVEL" = "debug"
@@ -189,10 +189,10 @@ resource "kubernetes_config_map" "jellyseerr" {
   }
 }
 
-resource "kubernetes_config_map" "jellyseer_restore_db" {
+resource "kubernetes_config_map_v1" "jellyseer_restore_db" {
   metadata {
     name      = "jellyseerr-restore-db"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "settings.json" = file("${path.module}/conf/jellyseer_settings.json")

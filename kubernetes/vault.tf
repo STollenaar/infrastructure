@@ -2,7 +2,7 @@ locals {
   vault_image_version = "1.19.0"
 }
 
-resource "kubernetes_namespace" "vault" {
+resource "kubernetes_namespace_v1" "vault" {
   metadata {
     name = "vault"
   }
@@ -11,7 +11,7 @@ resource "kubernetes_namespace" "vault" {
 resource "helm_release" "external_secrets" {
   name       = "external-secrets"
   version    = "3.0.0"
-  namespace  = kubernetes_namespace.vault.id
+  namespace  = kubernetes_namespace_v1.vault.id
   repository = "https://charts.external-secrets.io"
   chart      = "external-secrets"
 
@@ -57,10 +57,10 @@ resource "helm_release" "external_secrets" {
   ]
 }
 
-resource "kubernetes_secret" "vault_unseal_user" {
+resource "kubernetes_secret_v1" "vault_unseal_user" {
   metadata {
     name      = "vault-unseal"
-    namespace = kubernetes_namespace.vault.id
+    namespace = kubernetes_namespace_v1.vault.id
   }
   data = {
     AWS_ACCESS_KEY_ID     = data.aws_ssm_parameter.vault_unseal_user_access_key.value
@@ -71,7 +71,7 @@ resource "kubernetes_secret" "vault_unseal_user" {
 resource "helm_release" "vault" {
   name       = "vault"
   version    = "0.35.0"
-  namespace  = kubernetes_namespace.vault.id
+  namespace  = kubernetes_namespace_v1.vault.id
   repository = "https://helm.releases.hashicorp.com"
   chart      = "vault"
 
@@ -79,7 +79,7 @@ resource "helm_release" "vault" {
 
   values = [templatefile("${path.module}/conf/vault-values.yaml", {
     kms_key_id          = aws_kms_key.vault.key_id,
-    vault_unseal_secret = kubernetes_secret.vault_unseal_user.metadata.0.name
+    vault_unseal_secret = kubernetes_secret_v1.vault_unseal_user.metadata.0.name
     storage_class       = "nfs-csi-main"
     vault_image_version = local.vault_image_version
     vault_tls_dir       = local.vault_tls_dir
@@ -108,7 +108,7 @@ resource "kubernetes_manifest" "vault_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "vault"
-      namespace = kubernetes_namespace.vault.id
+      namespace = kubernetes_namespace_v1.vault.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -146,7 +146,7 @@ resource "kubernetes_job_v1" "vault_init" {
   wait_for_completion = false
   metadata {
     name      = "vault-init"
-    namespace = kubernetes_namespace.vault.id
+    namespace = kubernetes_namespace_v1.vault.id
     labels = {
       app = "vault-init"
     }
@@ -175,7 +175,7 @@ resource "kubernetes_job_v1" "vault_init" {
           }
           env {
             name  = "VAULT_ENDPOINT"
-            value = "vault.${kubernetes_namespace.vault.id}.svc.cluster.local"
+            value = "vault.${kubernetes_namespace_v1.vault.id}.svc.cluster.local"
           }
           env {
             name  = "VAULT_PORT"
@@ -191,7 +191,7 @@ resource "kubernetes_job_v1" "vault_init" {
             value_from {
               secret_key_ref {
                 key  = "AWS_ACCESS_KEY_ID"
-                name = kubernetes_secret.vault_unseal_user.metadata.0.name
+                name = kubernetes_secret_v1.vault_unseal_user.metadata.0.name
               }
             }
           }
@@ -200,7 +200,7 @@ resource "kubernetes_job_v1" "vault_init" {
             value_from {
               secret_key_ref {
                 key  = "AWS_SECRET_ACCESS_KEY"
-                name = kubernetes_secret.vault_unseal_user.metadata.0.name
+                name = kubernetes_secret_v1.vault_unseal_user.metadata.0.name
               }
             }
           }
@@ -237,14 +237,14 @@ resource "aws_kms_alias" "vault" {
 resource "kubernetes_service_account_v1" "internal_app_sa" {
   metadata {
     name      = "internal-app"
-    namespace = kubernetes_namespace.vault.id
+    namespace = kubernetes_namespace_v1.vault.id
   }
 }
 
 resource "kubernetes_cron_job_v1" "vault_ecr_token" {
   metadata {
     name      = "vault-ecr-refresh"
-    namespace = kubernetes_namespace.vault.id
+    namespace = kubernetes_namespace_v1.vault.id
   }
   spec {
     failed_jobs_history_limit     = 5
@@ -283,7 +283,7 @@ resource "kubernetes_cron_job_v1" "vault_ecr_token" {
               }
               env {
                 name  = "VAULT_ADDR"
-                value = "https://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+                value = "https://vault.${kubernetes_namespace_v1.vault.id}.svc.cluster.local:8200"
               }
               env {
                 # conf/vault-ecr.sh talks to Vault with curl
@@ -322,7 +322,7 @@ resource "kubernetes_cron_job_v1" "vault_ecr_token" {
   }
 }
 
-resource "kubernetes_cluster_role" "vault_authorizer" {
+resource "kubernetes_cluster_role_v1" "vault_authorizer" {
   metadata {
     name = "vault-authorizer"
   }
@@ -352,7 +352,7 @@ resource "kubernetes_cluster_role" "vault_authorizer" {
   }
 }
 
-resource "kubernetes_cluster_role_binding" "vault-token-creator-binding" {
+resource "kubernetes_cluster_role_binding_v1" "vault-token-creator-binding" {
   metadata {
     name = "vault-token-creator-binding"
   }
@@ -360,13 +360,13 @@ resource "kubernetes_cluster_role_binding" "vault-token-creator-binding" {
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "ClusterRole"
-    name      = kubernetes_cluster_role.vault_authorizer.metadata.0.name
+    name      = kubernetes_cluster_role_v1.vault_authorizer.metadata.0.name
   }
 
   subject {
     kind      = "ServiceAccount"
     name      = "vault"
-    namespace = kubernetes_namespace.vault.id
+    namespace = kubernetes_namespace_v1.vault.id
   }
 }
 
@@ -380,11 +380,11 @@ resource "kubernetes_manifest" "vault_backend" {
     spec = {
       provider = {
         vault = {
-          server = "https://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+          server = "https://vault.${kubernetes_namespace_v1.vault.id}.svc.cluster.local:8200"
           caProvider = {
             type      = "Secret"
             name      = local.vault_tls_secret
-            namespace = kubernetes_namespace.vault.id
+            namespace = kubernetes_namespace_v1.vault.id
             key       = "ca.crt"
           }
           path    = "secret"
@@ -407,7 +407,7 @@ resource "kubernetes_manifest" "external_secret" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "vault-ecr"
-      namespace = kubernetes_namespace.vault.id
+      namespace = kubernetes_namespace_v1.vault.id
     }
     spec = {
       secretStoreRef = {

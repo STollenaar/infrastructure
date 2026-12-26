@@ -1,8 +1,8 @@
-resource "kubernetes_deployment" "tdarr" {
+resource "kubernetes_deployment_v1" "tdarr" {
   #   depends_on = [kubernetes_job_v1.tdarr_init]
   metadata {
     name      = "tdarr-server"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "tdarr-server"
     }
@@ -20,7 +20,7 @@ resource "kubernetes_deployment" "tdarr" {
     template {
       metadata {
         annotations = {
-          "configmap-hash" = sha256(jsonencode(kubernetes_config_map.tdarr_server_env.data))
+          "configmap-hash" = sha256(jsonencode(kubernetes_config_map_v1.tdarr_server_env.data))
         }
         labels = {
           "app" = "tdarr-server"
@@ -64,7 +64,7 @@ resource "kubernetes_deployment" "tdarr" {
           }
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.tdarr_server_env.metadata.0.name
+              name = kubernetes_config_map_v1.tdarr_server_env.metadata.0.name
             }
           }
           port {
@@ -101,37 +101,37 @@ resource "kubernetes_deployment" "tdarr" {
         volume {
           name = "servers"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_data.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_data.metadata.0.name
           }
         }
         volume {
           name = "tv"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_shows.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_shows.metadata.0.name
           }
         }
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
         volume {
           name = "logs"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_logs.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_logs.metadata.0.name
           }
         }
         volume {
           name = "configs"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_configs.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_configs.metadata.0.name
           }
         }
         volume {
           name = "cache"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_cache.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_cache.metadata.0.name
           }
         }
       }
@@ -142,11 +142,11 @@ resource "kubernetes_deployment" "tdarr" {
   }
 }
 
-resource "kubernetes_deployment" "tdarr_node" {
+resource "kubernetes_deployment_v1" "tdarr_node" {
   #   depends_on = [kubernetes_job_v1.tdarr_init]
   metadata {
     name      = "tdarr-node"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "tdarr-node"
     }
@@ -164,7 +164,7 @@ resource "kubernetes_deployment" "tdarr_node" {
     template {
       metadata {
         annotations = {
-          "configmap-hash" = sha256(jsonencode(kubernetes_config_map.tdarr_node_env.data))
+          "configmap-hash" = sha256(jsonencode(kubernetes_config_map_v1.tdarr_node_env.data))
         }
         labels = {
           "app" = "tdarr-node"
@@ -194,7 +194,7 @@ resource "kubernetes_deployment" "tdarr_node" {
           name  = "tdarr-node"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.tdarr_node_env.metadata.0.name
+              name = kubernetes_config_map_v1.tdarr_node_env.metadata.0.name
             }
           }
           volume_mount {
@@ -221,31 +221,31 @@ resource "kubernetes_deployment" "tdarr_node" {
         volume {
           name = "tv"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_shows.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_shows.metadata.0.name
           }
         }
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
         volume {
           name = "logs"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_logs.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_logs.metadata.0.name
           }
         }
         volume {
           name = "configs"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_configs.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_configs.metadata.0.name
           }
         }
         volume {
           name = "cache"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.tdarr_cache.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.tdarr_cache.metadata.0.name
           }
         }
       }
@@ -256,10 +256,10 @@ resource "kubernetes_deployment" "tdarr_node" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "tdarr_data" {
+resource "kubernetes_persistent_volume_claim_v1" "tdarr_data" {
   metadata {
     name      = "tdarr-server"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -272,10 +272,10 @@ resource "kubernetes_persistent_volume_claim" "tdarr_data" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "tdarr_logs" {
+resource "kubernetes_persistent_volume_claim_v1" "tdarr_logs" {
   metadata {
     name      = "tdarr-logs"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -288,10 +288,10 @@ resource "kubernetes_persistent_volume_claim" "tdarr_logs" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "tdarr_configs" {
+resource "kubernetes_persistent_volume_claim_v1" "tdarr_configs" {
   metadata {
     name      = "tdarr-configs"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -304,10 +304,10 @@ resource "kubernetes_persistent_volume_claim" "tdarr_configs" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "tdarr_cache" {
+resource "kubernetes_persistent_volume_claim_v1" "tdarr_cache" {
   metadata {
     name      = "tdarr-cache"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -320,10 +320,10 @@ resource "kubernetes_persistent_volume_claim" "tdarr_cache" {
   }
 }
 
-resource "kubernetes_service" "tdarr" {
+resource "kubernetes_service_v1" "tdarr" {
   metadata {
     name      = "tdarr-server"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -340,14 +340,14 @@ resource "kubernetes_service" "tdarr" {
     }
   }
   depends_on = [
-    kubernetes_deployment.tdarr
+    kubernetes_deployment_v1.tdarr
   ]
 }
 
-resource "kubernetes_config_map" "tdarr_server_env" {
+resource "kubernetes_config_map_v1" "tdarr_server_env" {
   metadata {
     name      = "tdarr-server-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "TZ"   = local.timezone
@@ -373,10 +373,10 @@ resource "kubernetes_config_map" "tdarr_server_env" {
   }
 }
 
-resource "kubernetes_config_map" "tdarr_node_env" {
+resource "kubernetes_config_map_v1" "tdarr_node_env" {
   metadata {
     name      = "tdarr-node-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "TZ"                  = local.timezone
@@ -384,7 +384,7 @@ resource "kubernetes_config_map" "tdarr_node_env" {
     "PGID"                = 1000
     UMASK_SET             = "002"
     nodeName              = "ExternalNode"
-    serverURL             = "http://${kubernetes_service.tdarr.metadata.0.name}.${kubernetes_namespace.jellyfin.id}:8266"
+    serverURL             = "http://${kubernetes_service_v1.tdarr.metadata.0.name}.${kubernetes_namespace_v1.jellyfin.id}:8266"
     serverPort            = 8266
     inContainer           = true
     ffmpegVersion         = 7
@@ -406,7 +406,7 @@ resource "kubernetes_manifest" "tdarr_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "tdarr"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -422,7 +422,7 @@ resource "kubernetes_manifest" "tdarr_virtualserver" {
       }
       upstreams = [{
         name    = "tdarr"
-        service = kubernetes_service.tdarr.metadata.0.name
+        service = kubernetes_service_v1.tdarr.metadata.0.name
         port    = 8265
       }]
       routes = [{

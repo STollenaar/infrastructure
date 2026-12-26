@@ -1,6 +1,6 @@
 resource "helm_release" "csi_nfs" {
   name      = "csi-driver-nfs"
-  namespace = kubernetes_namespace.openebs.id
+  namespace = kubernetes_namespace_v1.openebs.id
 
   repository = "https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts"
   chart      = "csi-driver-nfs"
@@ -14,7 +14,7 @@ resource "helm_release" "csi_nfs" {
   #   })]
 }
 
-resource "kubernetes_storage_class" "nfs_other" {
+resource "kubernetes_storage_class_v1" "nfs_other" {
   metadata {
     name = "nfs-csi-other"
   }
@@ -34,7 +34,7 @@ resource "kubernetes_storage_class" "nfs_other" {
   ]
 }
 
-resource "kubernetes_storage_class" "nfs_main" {
+resource "kubernetes_storage_class_v1" "nfs_main" {
   metadata {
     name = "nfs-csi-main"
     annotations = {
@@ -57,7 +57,7 @@ resource "kubernetes_storage_class" "nfs_main" {
   ]
 }
 
-resource "kubernetes_storage_class" "nfs_main_no_retain" {
+resource "kubernetes_storage_class_v1" "nfs_main_no_retain" {
   metadata {
     name = "nfs-csi-main-no-retain"
   }

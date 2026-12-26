@@ -27,18 +27,18 @@ resource "kubernetes_manifest" "ssm_broker_generator" {
     kind       = "VaultDynamicSecret"
     metadata = {
       name      = "ssm-broker-${each.key}"
-      namespace = kubernetes_namespace.vault.id
+      namespace = kubernetes_namespace_v1.vault.id
     }
     spec = {
       path       = "/aws/creds/ssm-broker-${each.key}"
       method     = "GET"
       resultType = "Data"
       provider = {
-        server = "https://vault.${kubernetes_namespace.vault.id}.svc.cluster.local:8200"
+        server = "https://vault.${kubernetes_namespace_v1.vault.id}.svc.cluster.local:8200"
         caProvider = {
           type      = "Secret"
           name      = local.vault_tls_secret
-          namespace = kubernetes_namespace.vault.id
+          namespace = kubernetes_namespace_v1.vault.id
           key       = "ca.crt"
         }
         auth = {
@@ -60,7 +60,7 @@ resource "kubernetes_manifest" "ssm_broker_creds" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "ssm-broker-${each.key}"
-      namespace = kubernetes_namespace.vault.id
+      namespace = kubernetes_namespace_v1.vault.id
     }
     spec = {
       refreshInterval = "30m" # STS credentials last 1h (vault-setup default_sts_ttl)
@@ -105,17 +105,17 @@ resource "kubernetes_manifest" "ssm_store" {
             secretRef = {
               accessKeyIDSecretRef = {
                 name      = kubernetes_manifest.ssm_broker_creds[each.key].manifest.spec.target.name
-                namespace = kubernetes_namespace.vault.id
+                namespace = kubernetes_namespace_v1.vault.id
                 key       = "access_key"
               }
               secretAccessKeySecretRef = {
                 name      = kubernetes_manifest.ssm_broker_creds[each.key].manifest.spec.target.name
-                namespace = kubernetes_namespace.vault.id
+                namespace = kubernetes_namespace_v1.vault.id
                 key       = "secret_key"
               }
               sessionTokenSecretRef = {
                 name      = kubernetes_manifest.ssm_broker_creds[each.key].manifest.spec.target.name
-                namespace = kubernetes_namespace.vault.id
+                namespace = kubernetes_namespace_v1.vault.id
                 key       = "security_token"
               }
             }

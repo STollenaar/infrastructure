@@ -44,7 +44,7 @@ resource "kubernetes_deployment_v1" "diplomacy_frontend" {
         volume {
           name = "frontend-caddy"
           config_map {
-            name = kubernetes_config_map.diplomacy_frontend.metadata.0.name
+            name = kubernetes_config_map_v1.diplomacy_frontend.metadata.0.name
             items {
               key  = "Caddyfile"
               path = "Caddyfile"
@@ -166,7 +166,7 @@ resource "kubernetes_persistent_volume_claim_v1" "diplomacy_database" {
   }
 }
 
-resource "kubernetes_config_map" "diplomacy_frontend" {
+resource "kubernetes_config_map_v1" "diplomacy_frontend" {
   metadata {
     name      = "frontend"
     namespace = kubernetes_namespace_v1.diplomacy.id

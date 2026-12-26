@@ -1,8 +1,8 @@
 
-resource "kubernetes_deployment" "byparr" {
+resource "kubernetes_deployment_v1" "byparr" {
   metadata {
     name      = "byparr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "byparr"
     }
@@ -76,10 +76,10 @@ resource "kubernetes_deployment" "byparr" {
   }
 }
 
-resource "kubernetes_service" "byparr" {
+resource "kubernetes_service_v1" "byparr" {
   metadata {
     name      = "byparr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -98,6 +98,6 @@ resource "kubernetes_service" "byparr" {
     }
   }
   depends_on = [
-    kubernetes_deployment.byparr
+    kubernetes_deployment_v1.byparr
   ]
 }

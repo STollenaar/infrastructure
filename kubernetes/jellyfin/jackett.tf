@@ -1,7 +1,7 @@
-resource "kubernetes_deployment" "jackett" {
+resource "kubernetes_deployment_v1" "jackett" {
   metadata {
     name      = "jackett"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "jackett"
     }
@@ -34,7 +34,7 @@ resource "kubernetes_deployment" "jackett" {
 
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.jackett_env.metadata.0.name
+              name = kubernetes_config_map_v1.jackett_env.metadata.0.name
             }
           }
 
@@ -47,7 +47,7 @@ resource "kubernetes_deployment" "jackett" {
         volume {
           name = "config"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jackett_config.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jackett_config.metadata.0.name
           }
         }
       }
@@ -58,10 +58,10 @@ resource "kubernetes_deployment" "jackett" {
   }
 }
 
-resource "kubernetes_config_map" "jackett_env" {
+resource "kubernetes_config_map_v1" "jackett_env" {
   metadata {
     name      = "jackett-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   data = {
@@ -71,10 +71,10 @@ resource "kubernetes_config_map" "jackett_env" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jackett_config" {
+resource "kubernetes_persistent_volume_claim_v1" "jackett_config" {
   metadata {
     name      = "jackett-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
@@ -89,15 +89,15 @@ resource "kubernetes_persistent_volume_claim" "jackett_config" {
   }
 }
 
-resource "kubernetes_service" "jackett" {
+resource "kubernetes_service_v1" "jackett" {
   metadata {
     name      = "jackett"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
     selector = {
-      app = kubernetes_deployment.jackett.metadata.0.labels.app
+      app = kubernetes_deployment_v1.jackett.metadata.0.labels.app
     }
 
     port {
@@ -114,7 +114,7 @@ resource "kubernetes_manifest" "jackett_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jackett"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -130,7 +130,7 @@ resource "kubernetes_manifest" "jackett_virtualserver" {
       }
       upstreams = [{
         name    = "jackett"
-        service = kubernetes_service.jackett.metadata.0.name
+        service = kubernetes_service_v1.jackett.metadata.0.name
         port    = 9117
       }]
       routes = [{

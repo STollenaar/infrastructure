@@ -2,10 +2,10 @@ locals {
   timezone = "America/StJohns"
 }
 
-resource "kubernetes_deployment" "jellyfin" {
+resource "kubernetes_deployment_v1" "jellyfin" {
   metadata {
     name      = "jellyfin"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "jellyfin"
     }
@@ -28,7 +28,7 @@ resource "kubernetes_deployment" "jellyfin" {
         annotations = {
           # encoding.xml is only copied in when the pod starts (seed-livetv init
           # container), so roll the pod whenever it changes.
-          "checksum/encoding" = sha256(kubernetes_config_map.jellyfin_encoding.data["encoding.xml"])
+          "checksum/encoding" = sha256(kubernetes_config_map_v1.jellyfin_encoding.data["encoding.xml"])
         }
       }
 
@@ -112,7 +112,7 @@ resource "kubernetes_deployment" "jellyfin" {
           name  = "jellyfin"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.jellyfin_env.metadata.0.name
+              name = kubernetes_config_map_v1.jellyfin_env.metadata.0.name
             }
           }
 
@@ -195,49 +195,49 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "cache"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_cache.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_cache.metadata.0.name
           }
         }
         volume {
           name = "config"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_config.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_config.metadata.0.name
           }
         }
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_data_local.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_data_local.metadata.0.name
           }
         }
         volume {
           name = "log"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_log.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_log.metadata.0.name
           }
         }
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
         volume {
           name = "tv"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_shows.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_shows.metadata.0.name
           }
         }
         volume {
           name = "anime-shows"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_anime_shows.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_anime_shows.metadata.0.name
           }
         }
         volume {
           name = "encoding"
           config_map {
-            name = kubernetes_config_map.jellyfin_encoding.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_encoding.metadata.0.name
             items {
               key  = "encoding.xml"
               path = "encoding.xml"
@@ -247,7 +247,7 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "system"
           config_map {
-            name = kubernetes_config_map.jellyfin_restore_db.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_restore_db.metadata.0.name
             items {
               key  = "system.xml"
               path = "system.xml"
@@ -257,7 +257,7 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "network"
           config_map {
-            name = kubernetes_config_map.jellyfin_network.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_network.metadata.0.name
             items {
               key  = "network.xml"
               path = "network.xml"
@@ -267,7 +267,7 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "livetv"
           config_map {
-            name = kubernetes_config_map.jellyfin_livetv.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_livetv.metadata.0.name
             items {
               key  = "livetv.xml"
               path = "livetv.xml"
@@ -277,7 +277,7 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "epg-channels"
           config_map {
-            name = kubernetes_config_map.jellyfin_epg_channels.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_epg_channels.metadata.0.name
             items {
               key  = "channels.xml"
               path = "channels.xml"
@@ -287,7 +287,7 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "epg-site-ntv-ca"
           config_map {
-            name = kubernetes_config_map.jellyfin_epg_site_ntv.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_epg_site_ntv.metadata.0.name
             items {
               key  = "ntv.ca.config.js"
               path = "ntv.ca.config.js"
@@ -297,7 +297,7 @@ resource "kubernetes_deployment" "jellyfin" {
         volume {
           name = "jellyfin-tuner-m3u"
           config_map {
-            name = kubernetes_config_map.jellyfin_tuner_m3u.metadata.0.name
+            name = kubernetes_config_map_v1.jellyfin_tuner_m3u.metadata.0.name
             items {
               key  = "tuner.m3u"
               path = "tuner.m3u"
@@ -312,10 +312,10 @@ resource "kubernetes_deployment" "jellyfin" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_data" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_data" {
   metadata {
     name      = "jellyfin-data"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -328,10 +328,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_data" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_data_local" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_data_local" {
   metadata {
     name      = "jellyfin-data-local"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "openebs-hostpath"
@@ -345,10 +345,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_data_local" {
   wait_until_bound = false
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_cache" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_cache" {
   metadata {
     name      = "jellyfin-cache"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -361,10 +361,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_cache" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_config" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_config" {
   metadata {
     name      = "jellyfin-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -377,10 +377,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_config" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_log" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_log" {
   metadata {
     name      = "jellyfin-log"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -393,10 +393,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_log" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_movies" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_movies" {
   metadata {
     name      = "jellyfin-data-movies"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -409,10 +409,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_movies" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_shows" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_shows" {
   metadata {
     name      = "jellyfin-data-shows"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -425,10 +425,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_shows" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_anime_shows" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_anime_shows" {
   metadata {
     name      = "jellyfin-data-anime-shows"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -441,10 +441,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_anime_shows" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyfin_anime_movies" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyfin_anime_movies" {
   metadata {
     name      = "jellyfin-data-anime-movies"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -457,10 +457,10 @@ resource "kubernetes_persistent_volume_claim" "jellyfin_anime_movies" {
   }
 }
 
-resource "kubernetes_service" "jellyfin_web" {
+resource "kubernetes_service_v1" "jellyfin_web" {
   metadata {
     name      = "jellyfin-web"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -474,14 +474,14 @@ resource "kubernetes_service" "jellyfin_web" {
     }
   }
   depends_on = [
-    kubernetes_deployment.jellyfin
+    kubernetes_deployment_v1.jellyfin
   ]
 }
 
-resource "kubernetes_service" "jellyfin_discovery" {
+resource "kubernetes_service_v1" "jellyfin_discovery" {
   metadata {
     name      = "jellyfin-local-discovery"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -507,7 +507,7 @@ resource "kubernetes_manifest" "jellyfin_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jellyfin"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -523,7 +523,7 @@ resource "kubernetes_manifest" "jellyfin_virtualserver" {
       }
       upstreams = [{
         name    = "jellyfin"
-        service = kubernetes_service.jellyfin_web.metadata.0.name
+        service = kubernetes_service_v1.jellyfin_web.metadata.0.name
         port    = 8096
       }]
       routes = [{
@@ -542,7 +542,7 @@ resource "kubernetes_manifest" "jellyfin_public_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jellyfin-public"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -561,7 +561,7 @@ resource "kubernetes_manifest" "jellyfin_public_virtualserver" {
       }
       upstreams = [{
         name    = "jellyfin"
-        service = kubernetes_service.jellyfin_web.metadata.0.name
+        service = kubernetes_service_v1.jellyfin_web.metadata.0.name
         port    = 8096
       }]
       routes = [{
@@ -574,10 +574,10 @@ resource "kubernetes_manifest" "jellyfin_public_virtualserver" {
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_env" {
+resource "kubernetes_config_map_v1" "jellyfin_env" {
   metadata {
     name      = "jellyfin"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "PUID"      = 1000
@@ -595,70 +595,70 @@ resource "kubernetes_config_map" "jellyfin_env" {
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_restore_db" {
+resource "kubernetes_config_map_v1" "jellyfin_restore_db" {
   metadata {
     name      = "jellyfin-restore-db"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "system.xml" = file("${path.module}/conf/jellyfin_system.xml")
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_network" {
+resource "kubernetes_config_map_v1" "jellyfin_network" {
   metadata {
     name      = "jellyfin-network"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "network.xml" = file("${path.module}/conf/jellyfin_network.xml")
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_encoding" {
+resource "kubernetes_config_map_v1" "jellyfin_encoding" {
   metadata {
     name      = "jellyfin-encoding"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "encoding.xml" = file("${path.module}/conf/jellyfin_encoding.xml")
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_livetv" {
+resource "kubernetes_config_map_v1" "jellyfin_livetv" {
   metadata {
     name      = "jellyfin-livetv"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "livetv.xml" = file("${path.module}/conf/jellyfin_livetv.xml")
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_epg_channels" {
+resource "kubernetes_config_map_v1" "jellyfin_epg_channels" {
   metadata {
     name      = "jellyfin-epg-channels"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "channels.xml" = file("${path.module}/conf/jellyfin_epg_channels.xml")
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_epg_site_ntv" {
+resource "kubernetes_config_map_v1" "jellyfin_epg_site_ntv" {
   metadata {
     name      = "jellyfin-epg-site-ntv-ca"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "ntv.ca.config.js" = file("${path.module}/conf/ntv.ca.config.js")
   }
 }
 
-resource "kubernetes_config_map" "jellyfin_tuner_m3u" {
+resource "kubernetes_config_map_v1" "jellyfin_tuner_m3u" {
   metadata {
     name      = "jellyfin-tuner-m3u"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "tuner.m3u" = file("${path.module}/conf/jellyfin_tuner.m3u")
@@ -666,10 +666,10 @@ resource "kubernetes_config_map" "jellyfin_tuner_m3u" {
 }
 
 
-resource "kubernetes_persistent_volume_claim" "downloads" {
+resource "kubernetes_persistent_volume_claim_v1" "downloads" {
   metadata {
     name      = "media-downloads"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]

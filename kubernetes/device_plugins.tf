@@ -7,7 +7,7 @@ locals {
   rtlsdr_adsb_serial  = "ADSB0001"
 }
 
-resource "kubernetes_daemonset" "generic_device_plugin" {
+resource "kubernetes_daemon_set_v1" "generic_device_plugin" {
   metadata {
     name      = "generic-device-plugin"
     namespace = "kube-system"

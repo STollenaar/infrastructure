@@ -1,5 +1,5 @@
 output "vault_namespace" {
-  value = kubernetes_namespace.vault
+  value = kubernetes_namespace_v1.vault
 }
 
 output "ollama" {

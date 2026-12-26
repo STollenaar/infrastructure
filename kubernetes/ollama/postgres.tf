@@ -5,7 +5,7 @@ resource "kubernetes_manifest" "postgres_superuser" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "postgres-credentials"
-      namespace = kubernetes_namespace.ollama.id
+      namespace = kubernetes_namespace_v1.ollama.id
     }
     spec = {
       refreshInterval = "1h"
@@ -43,7 +43,7 @@ resource "kubernetes_manifest" "cnpg_cluster" {
     kind       = "Cluster"
     metadata = {
       name      = "postgres"
-      namespace = kubernetes_namespace.ollama.id
+      namespace = kubernetes_namespace_v1.ollama.id
     }
     spec = {
       instances             = 1
@@ -73,7 +73,7 @@ resource "kubernetes_manifest" "cnpg_cluster" {
 resource "kubernetes_network_policy_v1" "postgres" {
   metadata {
     name      = "postgres-ingress"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
 
   spec {

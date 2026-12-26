@@ -1,7 +1,7 @@
-resource "kubernetes_deployment" "jellyswarrm" {
+resource "kubernetes_deployment_v1" "jellyswarrm" {
   metadata {
     name      = "jellyswarrm"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "jellyswarrm"
     }
@@ -50,7 +50,7 @@ resource "kubernetes_deployment" "jellyswarrm" {
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyswarrm_data.metadata[0].name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyswarrm_data.metadata[0].name
           }
         }
       }
@@ -58,10 +58,10 @@ resource "kubernetes_deployment" "jellyswarrm" {
   }
 }
 
-resource "kubernetes_service" "jellyswarrm" {
+resource "kubernetes_service_v1" "jellyswarrm" {
   metadata {
     name      = "jellyswarrm"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
@@ -78,10 +78,10 @@ resource "kubernetes_service" "jellyswarrm" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "jellyswarrm_data" {
+resource "kubernetes_persistent_volume_claim_v1" "jellyswarrm_data" {
   metadata {
     name      = "jellyswarrm-data"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
@@ -101,7 +101,7 @@ resource "kubernetes_manifest" "jellyswarrm_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jellyswarrm"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -117,7 +117,7 @@ resource "kubernetes_manifest" "jellyswarrm_virtualserver" {
       }
       upstreams = [{
         name    = "jellyswarrm"
-        service = kubernetes_service.jellyswarrm.metadata.0.name
+        service = kubernetes_service_v1.jellyswarrm.metadata.0.name
         port    = 3000
       }]
       routes = [{
@@ -136,7 +136,7 @@ resource "kubernetes_manifest" "jellyswarrm_public_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "jellyswarrm-public"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -155,7 +155,7 @@ resource "kubernetes_manifest" "jellyswarrm_public_virtualserver" {
       }
       upstreams = [{
         name    = "jellyswarrm"
-        service = kubernetes_service.jellyswarrm.metadata.0.name
+        service = kubernetes_service_v1.jellyswarrm.metadata.0.name
         port    = 3000
       }]
       routes = [{

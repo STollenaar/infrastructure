@@ -1,8 +1,8 @@
 
-resource "kubernetes_deployment" "qbittorrent" {
+resource "kubernetes_deployment_v1" "qbittorrent" {
   metadata {
     name      = "qbittorrent"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "qbittorrent"
     }
@@ -61,7 +61,7 @@ resource "kubernetes_deployment" "qbittorrent" {
           name  = "gluetun"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.qbittorrent_env.metadata.0.name
+              name = kubernetes_config_map_v1.qbittorrent_env.metadata.0.name
             }
           }
           env {
@@ -113,7 +113,7 @@ resource "kubernetes_deployment" "qbittorrent" {
           name  = "qbittorrent"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.qbittorrent_env.metadata.0.name
+              name = kubernetes_config_map_v1.qbittorrent_env.metadata.0.name
             }
           }
           port {
@@ -132,7 +132,7 @@ resource "kubernetes_deployment" "qbittorrent" {
         volume {
           name = "config"
           config_map {
-            name = kubernetes_config_map.qbittorrent_cm.metadata.0.name
+            name = kubernetes_config_map_v1.qbittorrent_cm.metadata.0.name
             items {
               key  = "qBittorrent.conf"
               path = "qBittorrent.conf"
@@ -142,13 +142,13 @@ resource "kubernetes_deployment" "qbittorrent" {
         volume {
           name = "downloads"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.downloads.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.downloads.metadata.0.name
           }
         }
         volume {
           name = "qbit-data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.qbit_data.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.qbit_data.metadata.0.name
           }
         }
       }
@@ -159,10 +159,10 @@ resource "kubernetes_deployment" "qbittorrent" {
   }
 }
 
-resource "kubernetes_service" "qbittorrent" {
+resource "kubernetes_service_v1" "qbittorrent" {
   metadata {
     name      = "qbittorrent"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -181,14 +181,14 @@ resource "kubernetes_service" "qbittorrent" {
     }
   }
   depends_on = [
-    kubernetes_deployment.qbittorrent
+    kubernetes_deployment_v1.qbittorrent
   ]
 }
 
-resource "kubernetes_config_map" "qbittorrent_env" {
+resource "kubernetes_config_map_v1" "qbittorrent_env" {
   metadata {
     name      = "qbittorrent-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "PUID"                 = 1000
@@ -199,20 +199,20 @@ resource "kubernetes_config_map" "qbittorrent_env" {
   }
 }
 
-resource "kubernetes_config_map" "qbittorrent_cm" {
+resource "kubernetes_config_map_v1" "qbittorrent_cm" {
   metadata {
     name      = "qbittorrent-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "qBittorrent.conf" = file("${path.module}/conf/qbittorrent.conf")
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "qbit_data" {
+resource "kubernetes_persistent_volume_claim_v1" "qbit_data" {
   metadata {
     name      = "qbit-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -231,7 +231,7 @@ resource "kubernetes_manifest" "qbittorrent_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "qbittorrent"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -247,7 +247,7 @@ resource "kubernetes_manifest" "qbittorrent_virtualserver" {
       }
       upstreams = [{
         name    = "qbittorrent"
-        service = kubernetes_service.qbittorrent.metadata.0.name
+        service = kubernetes_service_v1.qbittorrent.metadata.0.name
         port    = 8080
       }]
       routes = [{
@@ -267,7 +267,7 @@ resource "kubernetes_manifest" "surfshark" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "surfshark-openvpn"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       refreshInterval = "1h"

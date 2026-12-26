@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "ollama" {
+resource "kubernetes_namespace_v1" "ollama" {
   metadata {
     name = "ollama"
 
@@ -10,10 +10,10 @@ resource "kubernetes_namespace" "ollama" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "ollama_pvc" {
+resource "kubernetes_persistent_volume_claim_v1" "ollama_pvc" {
   metadata {
     name      = "ollama-cache"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
 
   spec {
@@ -36,10 +36,10 @@ resource "kubernetes_persistent_volume_claim" "ollama_pvc" {
 # ollama's alone again.) Note the image here is the ECR ollama-intel build
 # (ollama/ollama plus mesa-vulkan-drivers) - stock ollama/ollama cannot see an Intel
 # GPU at all.
-resource "kubernetes_deployment" "ollama" {
+resource "kubernetes_deployment_v1" "ollama" {
   metadata {
     name      = "ollama"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
     labels = {
       app = "ollama"
     }
@@ -146,7 +146,7 @@ resource "kubernetes_deployment" "ollama" {
         volume {
           name = "ollama-cache"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.ollama_pvc.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.ollama_pvc.metadata.0.name
           }
         }
       }
@@ -160,14 +160,14 @@ resource "kubernetes_deployment" "ollama" {
 # Modelfile concept it exists to apply has no equivalent in llama.cpp. The modelfile
 # in conf/ollama is kept as the source of the mistral-summary system prompt, which
 # now needs re-homing (see conf/litellm/config.yaml).
-resource "kubernetes_job" "ollama_model_creation" {
+resource "kubernetes_job_v1" "ollama_model_creation" {
   count = 0
 
-  depends_on = [kubernetes_deployment.ollama]
+  depends_on = [kubernetes_deployment_v1.ollama]
 
   metadata {
     name      = "ollama-model-creation"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
 
   spec {
@@ -175,7 +175,7 @@ resource "kubernetes_job" "ollama_model_creation" {
       metadata {
         labels = {
           job                                      = "ollama-model-creation"
-          "checksum/configmap-mistral-model-files" = kubernetes_config_map.ollama_models.metadata.0.resource_version
+          "checksum/configmap-mistral-model-files" = kubernetes_config_map_v1.ollama_models.metadata.0.resource_version
         }
       }
 
@@ -200,7 +200,7 @@ resource "kubernetes_job" "ollama_model_creation" {
 
           env {
             name  = "OLLAMA_HOST"
-            value = "${kubernetes_service.ollama.metadata.0.name}.${kubernetes_namespace.ollama.id}:11434"
+            value = "${kubernetes_service_v1.ollama.metadata.0.name}.${kubernetes_namespace_v1.ollama.id}:11434"
           }
 
           volume_mount {
@@ -214,7 +214,7 @@ resource "kubernetes_job" "ollama_model_creation" {
         volume {
           name = "ollama-models"
           config_map {
-            name = kubernetes_config_map.ollama_models.metadata.0.name
+            name = kubernetes_config_map_v1.ollama_models.metadata.0.name
           }
         }
       }
@@ -229,18 +229,18 @@ resource "kubernetes_job" "ollama_model_creation" {
   } 
 }
 
-resource "kubernetes_config_map" "ollama_models" {
+resource "kubernetes_config_map_v1" "ollama_models" {
   metadata {
     name      = "ollama-models"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
   data = { for f in fileset("${path.module}/conf/ollama", "*") : f => file("${path.module}/conf/ollama/${f}") }
 }
 
-resource "kubernetes_service" "ollama" {
+resource "kubernetes_service_v1" "ollama" {
   metadata {
     name      = "ollama"
-    namespace = kubernetes_namespace.ollama.id
+    namespace = kubernetes_namespace_v1.ollama.id
   }
 
   spec {
@@ -261,7 +261,7 @@ resource "kubernetes_manifest" "ollama_external_secret" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "ecr-auth"
-      namespace = kubernetes_namespace.ollama.id
+      namespace = kubernetes_namespace_v1.ollama.id
     }
     spec = {
       secretStoreRef = {

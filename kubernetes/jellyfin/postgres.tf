@@ -4,7 +4,7 @@ resource "kubernetes_manifest" "cnpg_cluster" {
     kind       = "Cluster"
     metadata = {
       name      = "postgres"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       instances             = 1
@@ -56,7 +56,7 @@ resource "kubernetes_manifest" "postgres_superuser" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "postgres-credentials"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       refreshInterval = "1h"
@@ -95,7 +95,7 @@ resource "kubernetes_manifest" "postgres_backup" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "postgres-backup-credentials"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       refreshInterval = "1h"
@@ -140,7 +140,7 @@ resource "kubernetes_manifest" "barman_object_store" {
     kind       = "ObjectStore"
     metadata = {
       name      = "backblaze"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       retentionPolicy = "7d"
@@ -172,7 +172,7 @@ resource "kubernetes_manifest" "postgres_daily_full_backup" {
     kind       = "ScheduledBackup"
     metadata = {
       name      = "postgres-daily-full"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       schedule = "0 0 0 * * *" # seconds minutes hours day month weekday -> daily at 03:00
@@ -198,7 +198,7 @@ resource "kubernetes_manifest" "postgres_daily_full_backup" {
 resource "kubernetes_network_policy_v1" "postgres" {
   metadata {
     name      = "postgres-ingress"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   spec {
@@ -302,7 +302,7 @@ resource "kubernetes_manifest" "postgres_pod_monitor" {
     kind       = "PodMonitor"
     metadata = {
       name      = "postgres-metrics"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
       labels = {
         release           = "prometheus-operator"
         "cnpg.io/cluster" = "postgres"

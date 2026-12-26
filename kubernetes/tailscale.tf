@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "tailscale" {
+resource "kubernetes_namespace_v1" "tailscale" {
   metadata {
     name = "tailscale"
     # Only the operator (with its in-process API server proxy) runs here, and
@@ -17,7 +17,7 @@ resource "helm_release" "tailscale" {
   depends_on  = [kubernetes_manifest.tailscale]
   name        = "tailscale"
   version     = "1.106.6"
-  namespace   = kubernetes_namespace.tailscale.id
+  namespace   = kubernetes_namespace_v1.tailscale.id
   chart       = "tailscale-operator"
   repository  = "https://pkgs.tailscale.com/helmcharts"
   max_history = 5
@@ -25,10 +25,10 @@ resource "helm_release" "tailscale" {
 }
 
 ## For syncing secrets from hcp vault secrets:
-resource "kubernetes_secret" "vault_tailscale_auth" {
+resource "kubernetes_secret_v1" "vault_tailscale_auth" {
   metadata {
     name      = "vault-tailscale-auth"
-    namespace = kubernetes_namespace.tailscale.id
+    namespace = kubernetes_namespace_v1.tailscale.id
   }
   data = {
     clientID     = data.aws_ssm_parameter.vault_client_id.value
@@ -43,7 +43,7 @@ resource "kubernetes_manifest" "tailscale" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "operator-oauth"
-      namespace = kubernetes_namespace.tailscale.id
+      namespace = kubernetes_namespace_v1.tailscale.id
     }
     spec = {
       refreshInterval = "1h"

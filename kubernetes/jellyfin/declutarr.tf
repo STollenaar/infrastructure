@@ -1,7 +1,7 @@
-resource "kubernetes_deployment" "decluttarr" {
+resource "kubernetes_deployment_v1" "decluttarr" {
   metadata {
     name      = "decluttarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       app = "decluttarr"
     }
@@ -77,13 +77,13 @@ resource "kubernetes_deployment" "decluttarr" {
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
         volume {
           name = "tv"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_shows.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_shows.metadata.0.name
           }
         }
 
@@ -100,7 +100,7 @@ resource "kubernetes_deployment" "decluttarr" {
 resource "kubernetes_config_map_v1" "decluttarr_config" {
   metadata {
     name      = "decluttarr-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
 
   data = {
@@ -168,15 +168,15 @@ resource "kubernetes_config_map_v1" "decluttarr_config" {
 
       instances:
         sonarr:
-          - base_url: "http://${kubernetes_service.sonarr.metadata.0.name}:8989"
+          - base_url: "http://${kubernetes_service_v1.sonarr.metadata.0.name}:8989"
             api_key: !ENV SONARR_KEY
         radarr:
-          - base_url: "http://${kubernetes_service.radarr.metadata.0.name}:7878"
+          - base_url: "http://${kubernetes_service_v1.radarr.metadata.0.name}:7878"
             api_key: !ENV RADARR_KEY
 
       download_clients:
         qbittorrent:
-          - base_url: "http://${kubernetes_service.qbittorrent.metadata.0.name}:8080"
+          - base_url: "http://${kubernetes_service_v1.qbittorrent.metadata.0.name}:8080"
             username: !ENV QBITTORRENT_USERNAME
             password: !ENV QBITTORRENT_PASSWORD
     EOT
@@ -190,7 +190,7 @@ resource "kubernetes_manifest" "decluttarr_secrets" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "decluttarr-secrets"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       refreshInterval = "1h"

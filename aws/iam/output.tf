@@ -7,8 +7,10 @@ output "iam_users" {
 
 output "iam_roles" {
   value = {
-    vault_ecr_role    = aws_iam_role.vault_ecr
-    external_dns_role = aws_iam_role.extenral_dns_role
+    for k, r in {
+      vault_ecr_role    = aws_iam_role.vault_ecr
+      external_dns_role = aws_iam_role.extenral_dns_role
+    } : k => { id = r.id, name = r.name, arn = r.arn }
   }
 }
 

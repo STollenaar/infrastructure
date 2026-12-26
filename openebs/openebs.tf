@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "openebs" {
+resource "kubernetes_namespace_v1" "openebs" {
   metadata {
     name = "openebs"
     labels = {
@@ -11,7 +11,7 @@ resource "kubernetes_namespace" "openebs" {
 
 resource "helm_release" "local_pv" {
   name      = "localpv"
-  namespace = kubernetes_namespace.openebs.id
+  namespace = kubernetes_namespace_v1.openebs.id
 
   repository = "https://openebs.github.io/dynamic-localpv-provisioner"
   chart      = "localpv-provisioner"

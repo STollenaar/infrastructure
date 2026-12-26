@@ -1,8 +1,8 @@
-resource "kubernetes_deployment" "radarr" {
+resource "kubernetes_deployment_v1" "radarr" {
   depends_on = [kubernetes_job_v1.radarr_init]
   metadata {
     name      = "radarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "radarr"
     }
@@ -59,7 +59,7 @@ resource "kubernetes_deployment" "radarr" {
           name  = "radarr"
           env_from {
             config_map_ref {
-              name = kubernetes_config_map.radarr_env.metadata.0.name
+              name = kubernetes_config_map_v1.radarr_env.metadata.0.name
             }
           }
           env {
@@ -98,37 +98,37 @@ resource "kubernetes_deployment" "radarr" {
         volume {
           name = "config"
           config_map {
-            name = kubernetes_config_map.radarr_cm.metadata.0.name
+            name = kubernetes_config_map_v1.radarr_cm.metadata.0.name
           }
         }
         volume {
           name = "data"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.radarr_data.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.radarr_data.metadata.0.name
           }
         }
         volume {
           name = "import"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.radarr_import.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.radarr_import.metadata.0.name
           }
         }
         volume {
           name = "movies"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_movies.metadata.0.name
           }
         }
         volume {
           name = "anime"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.jellyfin_anime_movies.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.jellyfin_anime_movies.metadata.0.name
           }
         }
         volume {
           name = "downloads"
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim.downloads.metadata.0.name
+            claim_name = kubernetes_persistent_volume_claim_v1.downloads.metadata.0.name
           }
         }
       }
@@ -139,10 +139,10 @@ resource "kubernetes_deployment" "radarr" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "radarr_data" {
+resource "kubernetes_persistent_volume_claim_v1" "radarr_data" {
   metadata {
     name      = "radarr-data"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     storage_class_name = "nfs-csi-main"
@@ -155,10 +155,10 @@ resource "kubernetes_persistent_volume_claim" "radarr_data" {
   }
 }
 
-resource "kubernetes_persistent_volume_claim" "radarr_import" {
+resource "kubernetes_persistent_volume_claim_v1" "radarr_import" {
   metadata {
     name      = "radarr-import-movies"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     access_modes       = ["ReadWriteOnce"]
@@ -171,10 +171,10 @@ resource "kubernetes_persistent_volume_claim" "radarr_import" {
   }
 }
 
-resource "kubernetes_service" "radarr" {
+resource "kubernetes_service_v1" "radarr" {
   metadata {
     name      = "radarr"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   spec {
     type = "ClusterIP"
@@ -186,14 +186,14 @@ resource "kubernetes_service" "radarr" {
     }
   }
   depends_on = [
-    kubernetes_deployment.radarr
+    kubernetes_deployment_v1.radarr
   ]
 }
 
-resource "kubernetes_config_map" "radarr_env" {
+resource "kubernetes_config_map_v1" "radarr_env" {
   metadata {
     name      = "radarr-env"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "TZ"   = local.timezone
@@ -202,14 +202,14 @@ resource "kubernetes_config_map" "radarr_env" {
   }
 }
 
-resource "kubernetes_config_map" "radarr_cm" {
+resource "kubernetes_config_map_v1" "radarr_cm" {
   metadata {
     name      = "radarr-config"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
   }
   data = {
     "config.xml" = templatefile("${path.module}/conf/radarr_config.xml", {
-      postgres_host = "postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local"
+      postgres_host = "postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local"
     })
   }
 }
@@ -219,7 +219,7 @@ resource "kubernetes_job_v1" "radarr_init" {
   depends_on = [kubernetes_manifest.cnpg_cluster]
   metadata {
     name      = "radarr-init"
-    namespace = kubernetes_namespace.jellyfin.id
+    namespace = kubernetes_namespace_v1.jellyfin.id
     labels = {
       "app" = "radarr"
     }
@@ -237,7 +237,7 @@ resource "kubernetes_job_v1" "radarr_init" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'radarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres radarr-main"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'radarr-main'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres radarr-main"
           ]
           env {
             name = "PGPASSWORD"
@@ -254,7 +254,7 @@ resource "kubernetes_job_v1" "radarr_init" {
           image   = "postgres:19.0-bookworm"
           command = ["/bin/sh", "-c"]
           args = [
-            "psql -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'radarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace.jellyfin.id}.svc.cluster.local -U postgres radarr-logs"
+            "psql -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'radarr-logs'\" | grep -q 1 || createdb -h postgres-rw.${kubernetes_namespace_v1.jellyfin.id}.svc.cluster.local -U postgres radarr-logs"
           ]
           env {
             name = "PGPASSWORD"
@@ -284,7 +284,7 @@ resource "kubernetes_manifest" "radarr_virtualserver" {
     kind       = "VirtualServer"
     metadata = {
       name      = "radarr"
-      namespace = kubernetes_namespace.jellyfin.id
+      namespace = kubernetes_namespace_v1.jellyfin.id
     }
     spec = {
       ingressClassName = "nginx"
@@ -300,7 +300,7 @@ resource "kubernetes_manifest" "radarr_virtualserver" {
       }
       upstreams = [{
         name    = "radarr"
-        service = kubernetes_service.radarr.metadata.0.name
+        service = kubernetes_service_v1.radarr.metadata.0.name
         port    = 7878
       }]
       routes = [{

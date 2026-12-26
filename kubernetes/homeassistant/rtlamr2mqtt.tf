@@ -64,7 +64,7 @@ locals {
   rtlamr2mqtt_config_clean = jsondecode(jsonencode(local.rtlamr2mqtt_config))
 }
 
-resource "kubernetes_config_map" "cfg" {
+resource "kubernetes_config_map_v1" "cfg" {
   metadata {
     name      = "rtlamr2mqtt-config"
     namespace = kubernetes_namespace_v1.homeassistant.id
@@ -75,7 +75,7 @@ resource "kubernetes_config_map" "cfg" {
   }
 }
 
-resource "kubernetes_deployment" "rtlamr2mqtt" {
+resource "kubernetes_deployment_v1" "rtlamr2mqtt" {
   metadata {
     name      = "rtlamr2mqtt"
     namespace = kubernetes_namespace_v1.homeassistant.id
@@ -99,7 +99,7 @@ resource "kubernetes_deployment" "rtlamr2mqtt" {
       metadata {
         labels = {
           app                              = "rtlamr2mqtt"
-          "checksum/configmap-rtlamr2mqtt" = kubernetes_config_map.cfg.metadata[0].resource_version
+          "checksum/configmap-rtlamr2mqtt" = kubernetes_config_map_v1.cfg.metadata[0].resource_version
         }
       }
 
@@ -149,7 +149,7 @@ resource "kubernetes_deployment" "rtlamr2mqtt" {
         volume {
           name = "config"
           config_map {
-            name = kubernetes_config_map.cfg.metadata[0].name
+            name = kubernetes_config_map_v1.cfg.metadata[0].name
           }
         }
       }

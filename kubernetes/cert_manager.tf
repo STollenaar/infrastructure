@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "cert_manager" {
+resource "kubernetes_namespace_v1" "cert_manager" {
   metadata {
     name = "cert-manager"
     labels = {
@@ -12,7 +12,7 @@ resource "helm_release" "cert_manager" {
   chart       = "cert-manager"
   version     = "v1.22.0"
   repository  = "https://charts.jetstack.io"
-  namespace   = kubernetes_namespace.cert_manager.id
+  namespace   = kubernetes_namespace_v1.cert_manager.id
   wait        = false
   max_history = 5
   values = [templatefile("${path.module}/conf/cert-manager-values.yaml", {
@@ -60,7 +60,7 @@ resource "kubernetes_manifest" "route53_credentials_secret" {
     kind       = "ExternalSecret"
     metadata = {
       name      = "route53-credentials-secret"
-      namespace = kubernetes_namespace.cert_manager.id
+      namespace = kubernetes_namespace_v1.cert_manager.id
     }
     spec = {
       refreshInterval = "1h"
@@ -132,10 +132,10 @@ resource "kubernetes_manifest" "letsencrypt_cluster_issuer" {
   }
 }
 
-resource "kubernetes_role" "cert_manager_tokenrequest" {
+resource "kubernetes_role_v1" "cert_manager_tokenrequest" {
   metadata {
     name      = "cert-manager-tokenrequest"
-    namespace = kubernetes_namespace.cert_manager.id
+    namespace = kubernetes_namespace_v1.cert_manager.id
   }
   rule {
     api_groups     = [""]
@@ -145,19 +145,19 @@ resource "kubernetes_role" "cert_manager_tokenrequest" {
   }
 }
 
-resource "kubernetes_role_binding" "cert_manager_tokenrequest" {
+resource "kubernetes_role_binding_v1" "cert_manager_tokenrequest" {
   metadata {
     name      = "cert-manager-tokenrequest"
-    namespace = kubernetes_namespace.cert_manager.id
+    namespace = kubernetes_namespace_v1.cert_manager.id
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "Role"
-    name      = kubernetes_role.cert_manager_tokenrequest.metadata.0.name
+    name      = kubernetes_role_v1.cert_manager_tokenrequest.metadata.0.name
   }
   subject {
     kind      = "ServiceAccount"
     name      = "cert-manager"
-    namespace = kubernetes_namespace.cert_manager.id
+    namespace = kubernetes_namespace_v1.cert_manager.id
   }
 }
