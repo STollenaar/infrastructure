@@ -15,6 +15,14 @@ kubeProxyReplacement: false
 k8sServiceHost: "192.168.5.122"
 k8sServicePort: "6443"
 
+# LoadBalancer services get the IPs of the nodes themselves (replaces MetalLB).
+# This only fills in the service status; kube-proxy still handles the traffic, so
+# it works without kubeProxyReplacement. There is no IP failover between nodes.
+nodeIPAM:
+  enabled: true
+# Also applies to services that don't set a loadBalancerClass.
+defaultLBServiceIPAM: nodeipam
+
 socketLB:
   enabled: true
 

@@ -49,7 +49,8 @@ controller:
 
   service:
     annotations: {}
-    loadBalancerIP: ${load_balancer_main_ip}
+    # No loadBalancerIP: Cilium Node IPAM (openebs/conf/cilium-values.yaml) ignores
+    # it. With Local, it assigns the IP of every node running a ready controller pod.
     externalTrafficPolicy: Local
 
   replicaCount: 2

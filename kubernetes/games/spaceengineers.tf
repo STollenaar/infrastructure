@@ -214,7 +214,7 @@ resource "kubernetes_persistent_volume_claim_v1" "spaceengineers_steam" {
 
 # Game traffic is UDP. This stays a ClusterIP service; the ingress-nginx
 # controller exposes it publicly via its udp-services map (see the `udp` block in
-# conf/nginx-ingress-values.yaml), so it shares the controller's MetalLB IP
+# conf/nginx-ingress-values.yaml), so it shares the controller's node IPs
 # instead of allocating a dedicated LoadBalancer IP.
 resource "kubernetes_service_v1" "spaceengineers_game" {
   metadata {

@@ -14,7 +14,6 @@
 # without ever installing the CRDs, and every VirtualServer would fail to plan.
 resource "helm_release" "nginx_ingress" {
   depends_on = [
-    kubernetes_manifest.metallb_ip_pool,
     helm_release.cert_manager,
     # controller.externalDNSGroupVersion needs this CRD; NIC exits at start without it.
     kubernetes_manifest.external_dns_dnsendpoint_crd,
@@ -28,7 +27,6 @@ resource "helm_release" "nginx_ingress" {
   max_history = 5
 
   values = [templatefile("${path.module}/conf/nginx-ingress-values.yaml", {
-    load_balancer_main_ip = var.ip_range[0]
     # Raw UDP passthrough for the Space Engineers dedicated server game port.
     # The listener is declared here; games/spaceengineers.tf binds a
     # TransportServer to it by name.
