@@ -42,7 +42,7 @@ resource "helm_release" "prometheus_operator" {
 
   chart       = "kube-prometheus-stack"
   repository  = "https://prometheus-community.github.io/helm-charts"
-  version     = "96.14.2"
+  version     = "97.3.1"
   namespace   = kubernetes_namespace_v1.monitoring.id
   timeout     = 300
   wait        = false
