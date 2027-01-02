@@ -121,7 +121,7 @@ resource "kubernetes_deployment_v1" "rtlamr2mqtt" {
         # Needed for direct USB access on most clusters
         container {
           name  = "rtlamr2mqtt"
-          image = "allangood/rtlamr2mqtt:2026.11.8"
+          image = "allangood/rtlamr2mqtt:2026.12.29"
 
           # Mount config file
           volume_mount {
