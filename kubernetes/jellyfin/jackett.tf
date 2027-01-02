@@ -119,6 +119,7 @@ resource "kubernetes_manifest" "jackett_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "jackett.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "jackett-tls"
         "cert-manager" = {

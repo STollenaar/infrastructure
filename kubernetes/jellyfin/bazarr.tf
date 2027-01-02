@@ -204,6 +204,7 @@ resource "kubernetes_manifest" "bazarr_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "bazarr.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "bazarr-tls"
         "cert-manager" = {

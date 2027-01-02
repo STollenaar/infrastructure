@@ -37,8 +37,12 @@ resource "null_resource" "prometheus_operator_crd_install" {
 }
 
 resource "helm_release" "prometheus_operator" {
-  name       = "prometheus-operator"
-  depends_on = [null_resource.prometheus_operator_crd_install]
+  name = "prometheus-operator"
+  depends_on = [
+    null_resource.prometheus_operator_crd_install,
+    # Grafana has no login, so its site must be closed to the internet first.
+    kubernetes_manifest.grafana_virtualserver,
+  ]
 
   chart       = "kube-prometheus-stack"
   repository  = "https://prometheus-community.github.io/helm-charts"
@@ -55,10 +59,10 @@ resource "helm_release" "prometheus_operator" {
 }
 
 # Replaces the Ingress the kube-prometheus-stack chart used to render
-# (grafana.ingress).
+# (grafana.ingress). Grafana has no login (grafana.ini in the chart values), so
+# home_only_policy is the only thing in front of it: keep it here. The service name is
+# written out because the release depends on this resource, not the other way around.
 resource "kubernetes_manifest" "grafana_virtualserver" {
-  depends_on = [helm_release.prometheus_operator]
-
   manifest = {
     apiVersion = "k8s.nginx.org/v1"
     kind       = "VirtualServer"
@@ -69,6 +73,7 @@ resource "kubernetes_manifest" "grafana_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "grafana.home.spicedelver.me"
+      policies         = [local.home_only_policy]
       tls = {
         secret = "grafana-tls"
         "cert-manager" = {
@@ -80,7 +85,7 @@ resource "kubernetes_manifest" "grafana_virtualserver" {
       }
       upstreams = [{
         name    = "grafana"
-        service = "${helm_release.prometheus_operator.name}-grafana"
+        service = "prometheus-operator-grafana"
         port    = 80
       }]
       routes = [{

@@ -168,6 +168,7 @@ resource "kubernetes_manifest" "litellm_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "llm.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "ollama-tls"
         "cert-manager" = {

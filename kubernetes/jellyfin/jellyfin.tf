@@ -512,6 +512,7 @@ resource "kubernetes_manifest" "jellyfin_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "jellyfin.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "jellyfin-tls"
         "cert-manager" = {

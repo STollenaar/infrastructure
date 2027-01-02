@@ -113,6 +113,7 @@ resource "kubernetes_manifest" "vault_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "vault.home.spicedelver.me"
+      policies         = [local.home_only_policy]
       tls = {
         secret = "vault-tls"
         "cert-manager" = {

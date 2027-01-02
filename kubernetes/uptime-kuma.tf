@@ -108,6 +108,7 @@ resource "kubernetes_manifest" "uptime_kuma_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "status.home.spicedelver.me"
+      policies         = [local.home_only_policy]
       tls = {
         secret = "uptime-kuma-tls"
         "cert-manager" = {

@@ -270,6 +270,7 @@ resource "kubernetes_manifest" "spaceengineers_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "spaceengineers.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "spaceengineers-tls"
         "cert-manager" = {

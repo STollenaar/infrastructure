@@ -2,6 +2,8 @@ module "jellyfin" {
   source     = "./jellyfin"
   depends_on = [helm_release.cloudnativepg]
 
+  home_only_policy = local.home_only_policy
+
   ssm_store = {
     kind = kubernetes_manifest.ssm_store["jellyfin"].manifest.kind
     name = kubernetes_manifest.ssm_store["jellyfin"].manifest.metadata.name
@@ -14,6 +16,8 @@ module "jellyfin" {
 
 module "games" {
   source = "./games"
+
+  home_only_policy = local.home_only_policy
 
   ssm_store = {
     kind = kubernetes_manifest.ssm_store["games"].manifest.kind
@@ -31,10 +35,14 @@ module "games" {
 
 module "homeassistant" {
   source = "./homeassistant"
+
+  home_only_policy = local.home_only_policy
 }
 
 module "ollama" {
   source = "./ollama"
+
+  home_only_policy = local.home_only_policy
 
   ssm_store = {
     kind = kubernetes_manifest.ssm_store["ollama"].manifest.kind
@@ -48,6 +56,8 @@ module "ollama" {
 
 module "planespotter" {
   source = "./planespotter"
+
+  home_only_policy = local.home_only_policy
 
   rtlsdr_adsb_serial = local.rtlsdr_adsb_serial
   ssm_store = {

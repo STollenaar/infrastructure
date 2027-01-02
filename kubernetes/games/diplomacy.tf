@@ -223,6 +223,7 @@ resource "kubernetes_manifest" "diplomacy_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "diplomacy.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "diplomacy-tls"
         "cert-manager" = {

@@ -236,6 +236,7 @@ resource "kubernetes_manifest" "qbittorrent_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "qbittorrent.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "qbittorrent-tls"
         "cert-manager" = {

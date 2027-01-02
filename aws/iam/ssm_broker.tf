@@ -8,7 +8,7 @@ locals {
   ssm_broker_groups = {
     platform     = ["/github/github_arc", "/github/renovate", "/iam/route53_user/*", "/tailscale/client/*"]
     jellyfin     = ["/jellyfin/*", "/backblaze/*", "/surfshark/*", "/ollama/media_qc_api_key"]
-    ollama       = ["/ollama/admin_password", "/ollama/heating_agent_api_key", "/ollama/postgres/password", "/homeassistant/heating_agent_token"]
+    ollama       = ["/ollama/admin_password", "/ollama/heating_agent_api_key", "/ollama/media_to_text_api_key", "/ollama/postgres/password", "/homeassistant/heating_agent_token"]
     planespotter = ["/planes/*", "/flightaware/*", "/flightradar24/*", "/adsbexchange/*", "/adsbwin/*"]
     games        = ["/diplomacy/*", "/factorio/*"]
   }

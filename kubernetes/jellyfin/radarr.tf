@@ -289,6 +289,7 @@ resource "kubernetes_manifest" "radarr_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "radarr.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "radarr-tls"
         "cert-manager" = {

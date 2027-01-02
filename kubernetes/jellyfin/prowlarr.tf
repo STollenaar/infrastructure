@@ -253,6 +253,7 @@ resource "kubernetes_manifest" "prowlarr_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "prowlarr.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "prowlarr-tls"
         "cert-manager" = {

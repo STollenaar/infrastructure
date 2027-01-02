@@ -411,6 +411,7 @@ resource "kubernetes_manifest" "tdarr_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "tdarr.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "tdarr-tls"
         "cert-manager" = {

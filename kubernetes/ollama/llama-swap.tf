@@ -100,11 +100,26 @@ locals {
     }
   }
 
-  # sd-server cannot pull from Hugging Face itself (unlike llama-server's -hf), so
-  # an init container fetches these onto the sd-models PVC if they are not there
-  # yet. Re-runs are no-ops.
+  # Speech to text (the whisper-large-v3 model below), used by media-to-text. The full
+  # large-v3 at 16-bit (2.9 GiB) rather than the turbo distill: it has the card to
+  # itself while it runs, and turbo loses accuracy outside the big languages. Silero
+  # VAD skips stretches without speech, where Whisper otherwise makes text up.
+  whisper_files = {
+    model = {
+      name = "ggml-large-v3.bin"
+      src  = "ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin"
+    }
+    vad = {
+      name = "ggml-silero-v6.2.0.bin"
+      src  = "ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin"
+    }
+  }
+
+  # sd-server and whisper-server cannot pull from Hugging Face themselves (unlike
+  # llama-server's -hf), so an init container fetches these onto the sd-models PVC if
+  # they are not there yet. Re-runs are no-ops.
   sd_fetch_script = join("\n", concat(
-    [for f in local.sd_files : "[ -s /models/${f.name} ] || { curl -fL --retry 3 -o /models/${f.name}.part https://huggingface.co/${f.src} && mv /models/${f.name}.part /models/${f.name}; }"],
+    [for f in concat(values(local.sd_files), values(local.whisper_files)) : "[ -s /models/${f.name} ] || { curl -fL --retry 3 -o /models/${f.name}.part https://huggingface.co/${f.src} && mv /models/${f.name}.part /models/${f.name}; }"],
     # sd-server scans its model roots for LoRAs / upscalers when these are not
     # given; point them at empty dirs so it doesn't walk the filesystem.
     ["mkdir -p /models/loras /models/upscalers"],
@@ -223,6 +238,32 @@ resource "kubernetes_config_map_v1" "llama_swap_config" {
             "--sampling-method euler",
           ])
         }
+
+        # Speech to text, on POST /v1/audio/transcriptions. Here for the same reason
+        # as image generation: one scheduler for the card. whisper-server and its
+        # libraries are copied in by the copy-whisper-server init container.
+        "whisper-large-v3" = {
+          proxy = "http://127.0.0.1:$${PORT}"
+          # Its libggml is a different build from llama.cpp's in /app.
+          env = ["LD_LIBRARY_PATH=/whisper.cpp"]
+          cmd = join(" ", [
+            "/whisper.cpp/whisper-server",
+            "--host 127.0.0.1",
+            "--port $${PORT}",
+            "--inference-path /v1/audio/transcriptions",
+            "--model /models/${local.whisper_files.model.name}",
+            # Detect the language when a request does not name one (the default is en).
+            "--language auto",
+            "--vad",
+            "--vad-model /models/${local.whisper_files.vad.name}",
+            # Leave out non-speech tokens such as "(music)".
+            "--suppress-nst",
+            # Lines of up to 120 characters, cut between words. The server's default is
+            # 60, cut anywhere, including in the middle of a word.
+            "--split-on-word",
+            "--max-len 120",
+          ])
+        }
     }) })
   }
 }
@@ -275,8 +316,8 @@ resource "kubernetes_deployment_v1" "llama_swap" {
           }
         }
 
-        # Stage the image-generation weights for the qwen-image-2.1-turbo entry;
-        # sd-server cannot pull from Hugging Face itself. Re-runs are no-ops.
+        # Stage the image-generation and speech-to-text weights; sd-server and
+        # whisper-server cannot pull from Hugging Face themselves. Re-runs are no-ops.
         init_container {
           name    = "fetch-sd-models"
           image   = "curlimages/curl:8.24.0"
@@ -302,6 +343,22 @@ resource "kubernetes_deployment_v1" "llama_swap" {
           volume_mount {
             name       = "sd-cpp"
             mount_path = "/sd.cpp/bin"
+          }
+        }
+
+        # whisper.cpp for the whisper-large-v3 entry; :vulkan does not ship it. The
+        # official image is Ubuntu 24.04, and these files need only libc, libstdc++,
+        # libgomp and libvulkan from the 26.04 image they run in, so the GPU driver is
+        # the same Mesa as for everything else. Pinned by digest: the tag moves.
+        init_container {
+          name    = "copy-whisper-server"
+          image   = "ghcr.io/ggml-org/whisper.cpp:main-vulkan@sha256:5a84302b00f89203e736fd074491b85bc9abdb94057fac0dfe029cea4c9922dc"
+          command = ["/bin/sh", "-ec"]
+          args    = ["cp -a /usr/local/bin/whisper-server /usr/local/lib/libwhisper.so* /usr/local/lib/libggml*.so* /whisper.cpp/"]
+
+          volume_mount {
+            name       = "whisper-cpp"
+            mount_path = "/whisper.cpp"
           }
         }
 
@@ -351,10 +408,20 @@ resource "kubernetes_deployment_v1" "llama_swap" {
             mount_path = "/sd.cpp/bin"
             read_only  = true
           }
+          volume_mount {
+            name       = "whisper-cpp"
+            mount_path = "/whisper.cpp"
+            read_only  = true
+          }
         }
 
         volume {
           name = "sd-cpp"
+          empty_dir {}
+        }
+
+        volume {
+          name = "whisper-cpp"
           empty_dir {}
         }
 

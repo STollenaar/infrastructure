@@ -161,6 +161,7 @@ resource "kubernetes_manifest" "homeassistant_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "assistant.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "assistant-tls"
         "cert-manager" = {

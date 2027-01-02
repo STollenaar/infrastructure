@@ -286,6 +286,7 @@ resource "kubernetes_manifest" "sonarr_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "sonarr.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "sonarr-tls"
         "cert-manager" = {

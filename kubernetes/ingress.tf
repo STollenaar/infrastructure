@@ -33,3 +33,40 @@ resource "helm_release" "nginx_ingress" {
     spaceengineers_game_port = 27016
   })]
 }
+
+# Keeps the .home sites off the internet. Their names resolve to private addresses,
+# but that alone does not protect them: the router forwards 443 to this same nginx for
+# the public sites, and nginx picks the site by the name in the request, so anyone
+# sending a .home name to the public IP got in. Everyone not listed here gets a 403.
+#
+# Every VirtualServer with a .home host must list this policy. It works because nginx
+# sees the real client address (externalTrafficPolicy Local in
+# conf/nginx-ingress-values.yaml); behind a proxy or with Cluster it would not.
+resource "kubernetes_manifest" "home_only_policy" {
+  depends_on = [helm_release.nginx_ingress]
+
+  manifest = {
+    apiVersion = "k8s.nginx.org/v1"
+    kind       = "Policy"
+    metadata = {
+      name      = "home-only"
+      namespace = "default"
+    }
+    spec = {
+      accessControl = {
+        allow = [
+          "192.168.1.0/24", # home network
+          "192.168.5.0/24", # servers; also Tailscale, which arrives as the gateway (.1)
+          "10.244.0.0/16",  # pods, e.g. the Discord bots calling llm.home
+        ]
+      }
+    }
+  }
+}
+
+locals {
+  home_only_policy = {
+    name      = kubernetes_manifest.home_only_policy.manifest.metadata.name
+    namespace = kubernetes_manifest.home_only_policy.manifest.metadata.namespace
+  }
+}

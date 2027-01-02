@@ -467,6 +467,7 @@ resource "kubernetes_manifest" "ident_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "ident.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "ident-tls"
         "cert-manager" = {
@@ -502,6 +503,7 @@ resource "kubernetes_manifest" "ultrafeeder_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "planespotter.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "ultrafeeder-tls"
         "cert-manager" = {

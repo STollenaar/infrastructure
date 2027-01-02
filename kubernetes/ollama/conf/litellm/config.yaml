@@ -93,42 +93,63 @@ model_list:
       input_cost_per_token: 5.5e-9
       output_cost_per_token: 1.1e-7
 
+  # Speech to text: Whisper large-v3 on whisper-server, run by llama-swap like the
+  # rest. Call it with POST /v1/audio/transcriptions, not chat. Detects the language
+  # unless the request sends one (ISO 639-1, e.g. language=nl). media-to-text
+  # (../../media_to_text.tf) is the web page on top of it.
+  - model_name: whisper-large-v3
+    litellm_params:
+      model: openai/whisper-large-v3
+      api_base: os.environ/LLAMA_SWAP_BASE_URL
+      api_key: "none"
+    model_info:
+      mode: audio_transcription
+      # Per second of audio. Measured on this card: ~9x faster than real time
+      # (2 min of clear English in 15 s); audio that keeps switching language is slower.
+      input_cost_per_second: 7.9e-7
+      output_cost_per_second: 0
+
 # A2A agents. LiteLLM fetches each card from <url>/.well-known/agent-card.json and
 # proxies JSON-RPC to it at /a2a/<agent_name> (or /v1/a2a/<agent_name>).
 agents:
-  # Proposes heating changes from thermostat usage and the weather; applies them only
-  # after approval on the phone. See ../../heating_agent.tf.
+  # Runs the heating room by room (schedules, pre-heat, presence, activity, weather)
+  # and reports weekly savings. See ../../heating_agent.tf.
   - agent_name: heating-agent
     agent_card_params:
       protocolVersion: "0.3.0"
       name: heating-agent
       description: >-
-        Watches thermostat electricity use and the weather in Home Assistant and
-        proposes heating changes. Nothing changes until the homeowner approves.
-        Commands: report, scan, apply <id>, skip <id>, or a question.
+        Runs the baseboard heating in Home Assistant room by room: comfort while a
+        room is used, setback otherwise, pre-heated on time, with presence, activity
+        and the weather. Commands: status, report, savings [days], away [hours],
+        home, auto, boost <room> [hours], resume <room|all>, or a question.
       url: http://heating-agent.ollama.svc.cluster.local:8080/
-      version: "1.0.0"
+      version: "2.0.0"
       preferredTransport: JSONRPC
       capabilities:
         streaming: false
       defaultInputModes: [text/plain]
       defaultOutputModes: [text/plain]
       skills:
-        - id: report
-          name: Heating report
-          description: Latest usage and weather analysis plus pending proposals.
-          tags: [heating, energy]
-        - id: scan
-          name: Scan now
-          description: Run a new analysis; proposals arrive as a phone notification.
+        - id: status
+          name: Status
+          description: What every room is doing now and why.
           tags: [heating]
-        - id: decide
-          name: Apply or skip
-          description: Apply or skip a pending proposal by id.
+        - id: savings
+          name: Savings
+          description: Heating kWh and cost vs. before the agent, weather-adjusted; report gives the latest weekly report.
+          tags: [heating, energy]
+        - id: away
+          name: Away / home
+          description: Set the house to away (optionally for some hours), home, or back to presence (auto).
+          tags: [heating]
+        - id: boost
+          name: Boost / resume
+          description: Comfort now for a room, or back to its schedule.
           tags: [heating]
         - id: ask
           name: Ask
-          description: Questions about heating use, answered from the latest snapshot.
+          description: Questions about the heating, answered from the current status.
           tags: [heating]
 
 general_settings:

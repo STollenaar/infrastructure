@@ -28,6 +28,12 @@ resource "kubernetes_manifest" "hubble_ui_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "hubble.home.spicedelver.me"
+      # Keeps it off the internet; defined in ../kubernetes/ingress.tf. Until that is
+      # applied, nginx answers 500 here.
+      policies = [{
+        name      = "home-only"
+        namespace = "default"
+      }]
       tls = {
         secret = "hubble-ui-tls"
         "cert-manager" = {

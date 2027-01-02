@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Media to text</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f7f8; --card: #fff; --fg: #1b1f24; --muted: #626b76; --line: #d9dee3; --accent: #1f6feb; --on-accent: #fff; --bad: #b42318; --soft: #e9f0fd; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14171a; --card: #1d2125; --fg: #e6e9ec; --muted: #98a2ad; --line: #343a41; --accent: #6ea8fe; --on-accent: #10151b; --bad: #ff8f85; --soft: #24303f; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 0 0 16px; } h1 a { color: inherit; text-decoration: none; }
+h2 { font-size: 16px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.muted { color: var(--muted); } .bad { color: var(--bad); } .small { font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+label.field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+label.check { display: flex; gap: 8px; align-items: center; min-height: 38px; }
+select, button, input[type=file] { font: inherit; color: inherit; }
+select, button { min-height: 38px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); max-width: 100%; }
+button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#drop { display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 28px 16px; text-align: center; margin-bottom: 16px; cursor: pointer; overflow-wrap: anywhere; }
+#drop.over, #drop:focus-within { border-color: var(--accent); background: var(--soft); }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.job { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.job:first-child { border-top: 0; }
+.job > div { flex: 1; min-width: 0; } .job a { color: var(--accent); overflow-wrap: anywhere; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
+.bar .gap { flex: 1; }
+.lines { display: grid; }
+.line { display: grid; grid-template-columns: 72px 1fr; gap: 4px 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+.line.two { grid-template-columns: 72px 1fr 1fr; }
+.line time { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.line p { margin: 0; overflow-wrap: anywhere; }
+.tag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; margin-right: 6px; }
+.scores { display: grid; grid-template-columns: max-content minmax(60px, 220px) max-content; gap: 4px 12px; align-items: center; margin: 8px 0; }
+.scores i { display: block; height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
+details > summary { cursor: pointer; color: var(--muted); } details[open] > summary { margin-bottom: 10px; }
+@media (max-width: 640px) { .line.two { grid-template-columns: 72px 1fr; } .line.two p:last-child { grid-column: 2; color: var(--accent); } }
+</style>
+</head>
+<body>
+<main>
+<h1><a href="#">Media to text</a></h1>
+
+<div id="home">
+  <form class="card" id="form">
+    <label id="drop">
+      <input type="file" id="file" accept="audio/*,video/*,.mkv,.opus,.ogg,.m4a,.flac">
+      <span id="picked">Drop an audio or video file here, or click to choose one</span>
+    </label>
+    <div class="row">
+      <label class="field">Language spoken<select id="language"></select></label>
+      <label class="field">Translate into<select id="translate"></select></label>
+      <label class="check"><input type="checkbox" id="dialect"> Detect dialect</label>
+      <button class="primary" id="go" disabled>Transcribe</button>
+    </div>
+    <p class="muted small" id="dialects"></p>
+    <div id="upload" hidden><progress id="bar" max="1" value="0"></progress><div class="small muted" id="uptext"></div></div>
+    <p class="bad" id="formerror" role="alert" hidden></p>
+  </form>
+  <div class="card"><h2>Files</h2><div id="jobs" class="muted">Loading…</div></div>
+</div>
+
+<div id="result" hidden>
+  <div class="card">
+    <h2 id="name"></h2>
+    <div class="muted small" id="facts"></div>
+    <div id="working" hidden><progress id="jobbar" max="1"></progress><div class="small muted" id="stage" role="status"></div></div>
+    <p class="bad" id="joberror" role="alert" hidden></p>
+    <div id="dialectbox"></div>
+  </div>
+  <div class="card" id="textcard">
+    <div class="bar">
+      <label class="field">Translate into<select id="target"></select></label>
+      <button id="dotranslate" class="primary">Translate</button>
+      <label class="field" id="showfield">Show<select id="show"></select></label>
+      <span class="gap"></span>
+      <button id="copy">Copy text</button>
+      <button data-format="txt">TXT</button><button data-format="srt">SRT</button><button data-format="vtt">VTT</button>
+    </div>
+    <p class="bad" id="translateerror" role="alert" hidden></p>
+    <div class="lines" id="lines"></div>
+  </div>
+  <div class="card">
+    <details><summary>Wrong language? Transcribe again</summary>
+      <div class="row">
+        <label class="field">Language spoken<select id="again"></select></label>
+        <button id="doagain">Transcribe again</button>
+      </div>
+      <p class="muted small">Replaces this transcript, its translations and the dialect result.</p>
+    </details>
+  </div>
+  <button id="delete">Delete this file</button>
+</div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const clock = s => { s = Math.floor(s); const p = n => String(n).padStart(2, "0"); return (s >= 3600 ? Math.floor(s / 3600) + ":" : "") + p(Math.floor(s / 60) % 60) + ":" + p(s % 60); };
+const busy = job => job.status === "queued" || job.status === "working";
+const showError = (id, text) => { $(id).textContent = text || ""; $(id).hidden = !text; };
+// view: "" = original, "nl" = translation, "nl+" = both. chosen is what the reader
+// picked (null = nothing yet, so a finished translation shows up by itself).
+let config, current = null, view = "", chosen = null, drawn = "", timer, asked = null;
+
+async function api(method, path, body) {
+  const options = { method };
+  if (body !== undefined) { options.headers = { "Content-Type": "application/json" }; options.body = JSON.stringify(body); }
+  const resp = await fetch("/api/" + path, options);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw Object.assign(new Error(data.error || "HTTP " + resp.status), { status: resp.status });
+  return data;
+}
+
+function fill(select, map, first) {
+  select.replaceChildren(...(first ? [new Option(first[1], first[0])] : []),
+    ...Object.entries(map).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => new Option(name, code)));
+}
+
+// --- upload ---
+let file = null;
+function pick(f) {
+  file = f || null;
+  $("picked").textContent = file ? `${file.name} (${(file.size / 1048576).toFixed(1)} MB)` : "Drop an audio or video file here, or click to choose one";
+  $("go").disabled = !file;
+  showError("formerror", file && file.size > config.max_bytes ? `This file is larger than the ${config.max_bytes / 1073741824} GB limit.` : "");
+}
+$("file").onchange = () => pick($("file").files[0]);
+for (const type of ["dragenter", "dragover"]) $("drop").addEventListener(type, e => { e.preventDefault(); $("drop").classList.add("over"); });
+for (const type of ["dragleave", "drop"]) $("drop").addEventListener(type, e => { e.preventDefault(); $("drop").classList.remove("over"); });
+$("drop").addEventListener("drop", e => { if (e.dataTransfer.files[0] && !$("file").disabled) pick(e.dataTransfer.files[0]); });
+
+async function sendPiece(id, offset, blob) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const resp = await fetch(`/api/jobs/${id}/data?offset=${offset}`, { method: "PUT", body: blob });
+      if (resp.ok) return;
+      const text = (await resp.json().catch(() => ({}))).error || "HTTP " + resp.status;
+      throw Object.assign(new Error(text), { fatal: resp.status < 500 });
+    } catch (err) {
+      if (err.fatal || attempt === 5) throw err;
+      await new Promise(r => setTimeout(r, 2000 * attempt));
+    }
+  }
+}
+
+const leaving = e => e.preventDefault();
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (!file) return;
+  const sending = file;
+  showError("formerror", "");
+  $("go").disabled = $("file").disabled = true;
+  $("upload").hidden = false;
+  addEventListener("beforeunload", leaving);
+  let id;
+  try {
+    ({ id } = await api("POST", "jobs", { name: sending.name, size: sending.size, language: $("language").value, translate: $("translate").value, dialect: $("dialect").checked }));
+    for (let offset = 0; offset < sending.size; offset += config.piece) {
+      $("bar").value = offset / sending.size;
+      $("uptext").textContent = `Uploading ${Math.floor(100 * offset / sending.size)}%`;
+      await sendPiece(id, offset, sending.slice(offset, offset + config.piece));
+    }
+    $("file").value = ""; pick(null);
+    if (!location.hash.slice(1)) location.hash = id;
+  } catch (err) {
+    showError("formerror", "Upload failed: " + err.message);
+    if (id) api("DELETE", "jobs/" + id).catch(() => {});
+  }
+  removeEventListener("beforeunload", leaving);
+  $("upload").hidden = true;
+  $("file").disabled = false;
+  $("go").disabled = !file;
+};
+
+// --- list ---
+function describe(job) {
+  if (job.status === "error") return job.error;
+  if (busy(job)) return (job.stage || "Waiting") + (job.progress != null ? ` ${Math.round(job.progress * 100)}%` : "");
+  const langs = (job.detected || []).map(d => d.name).join(", ") || "No speech found";
+  return `${langs} · ${clock(job.duration || 0)} · ${new Date(job.created * 1000).toLocaleString()}`;
+}
+function drawList(jobs) {
+  const box = $("jobs");
+  if (!jobs.length) { box.className = "muted"; box.textContent = "Nothing transcribed yet."; return; }
+  box.className = "";
+  box.replaceChildren(...jobs.map(job => el("div", { className: "job" }, el("div", {},
+    el("a", { href: "#" + job.id, textContent: job.name }),
+    el("div", { className: "small " + (job.status === "error" ? "bad" : "muted"), textContent: describe(job) })))));
+}
+
+// --- result ---
+function drawDialect(job) {
+  const box = $("dialectbox"), d = job.dialect;
+  if (!job.segments.length) return box.replaceChildren();
+  if (d && (d.status === "queued" || d.status === "working")) return box.replaceChildren(el("p", { className: "muted", textContent: "Dialect: working on it…" }));
+  if (d && d.status === "done") {
+    const top = d.scores[0], sure = top.probability;
+    const verdict = sure >= .7 ? "probably " + top.name : sure >= .45 ? "possibly " + top.name : "unclear";
+    return box.replaceChildren(
+      el("p", {}, "Dialect of " + d.language + ": ", el("b", { textContent: verdict })),
+      el("div", { className: "scores" }, ...d.scores.slice(0, 4).filter(s => s.probability >= .01).flatMap(s => {
+        const bar = el("i"); bar.style.width = s.probability * 100 + "%";
+        return [el("span", { textContent: s.name }), el("span", {}, bar), el("span", { className: "muted small", textContent: Math.round(s.probability * 100) + "%" })];
+      })),
+      el("p", { className: "muted small", textContent: `An estimate from ${d.clips} short clip${d.clips === 1 ? "" : "s"}; it can only choose between the varieties it knows, and it is often wrong for closely related ones.` }));
+  }
+  const button = el("button", { textContent: "Detect dialect", type: "button" });
+  button.onclick = () => act("dialect", {});
+  box.replaceChildren(el("p", {}, button), ...(d ? [el("p", { className: "muted", textContent: d.error })] : []));
+}
+
+function shownLines(job) {
+  const t = view && job.translations[view.replace("+", "")];
+  return t && t.status === "done" ? t.lines : null;
+}
+function draw(job) {
+  current = job;
+  document.title = job.name + " - Media to text";
+  $("name").textContent = job.name;
+  const langs = job.detected.map(d => d.name).join(", ");
+  $("facts").textContent = [job.duration ? clock(job.duration) : "", langs && (job.language === "auto" ? "Detected: " : "Language: ") + langs].filter(Boolean).join(" · ");
+  $("working").hidden = !busy(job);
+  if (job.progress != null) $("jobbar").value = job.progress; else $("jobbar").removeAttribute("value");
+  $("stage").textContent = busy(job) ? describe(job) : "";
+  showError("joberror", job.status === "error" ? job.error : job.status === "done" && !job.segments.length ? "No speech was found in this file." : "");
+  drawDialect(job);
+
+  const ready = Object.entries(job.translations).filter(([, t]) => t.status === "done");
+  // Show a translation as soon as it is there, once.
+  if (asked && job.translations[asked]?.status !== "queued") { if (job.translations[asked]?.status === "done") chosen = asked + "+"; asked = null; }
+  const options = [["", "Original"], ...ready.flatMap(([c, t]) => [[c + "+", `Original and ${t.name}`], [c, t.name]])];
+  view = options.some(([v]) => v === chosen) ? chosen : ready.length ? ready[0][0] + "+" : "";
+  $("show").replaceChildren(...options.map(([v, n]) => new Option(n, v, false, v === view)));
+  $("showfield").hidden = !ready.length;
+  const failed = Object.values(job.translations).filter(t => t.status === "error");
+  showError("translateerror", failed.map(t => `${t.name}: ${t.error}`).join("\n"));
+  const wanted = job.translations[$("target").value];
+  $("dotranslate").disabled = wanted?.status === "queued";
+  $("dotranslate").textContent = wanted?.status === "queued" ? "Translating…" : wanted?.status === "done" ? "Translate again" : "Translate";
+  $("textcard").hidden = !job.segments.length;
+  $("doagain").disabled = busy(job);
+
+  // Redrawing thousands of lines every poll would also lose the reader's selection.
+  const translated = shownLines(job), key = JSON.stringify([job.id, view, job.segments.length, translated, job.detected]);
+  if (key === drawn) return;
+  drawn = key;
+  const mixed = new Set(job.segments.map(s => s.lang)).size > 1;
+  $("lines").replaceChildren(...job.segments.map((s, i) => {
+    const both = translated && view.endsWith("+");
+    const original = el("p", { lang: s.lang || "", dir: "auto" }, ...(mixed ? [el("span", { className: "tag", textContent: s.lang })] : []), s.text);
+    const line = el("div", { className: "line" + (both ? " two" : "") }, el("time", { textContent: clock(s.start) }));
+    if (!translated || both) line.append(original);
+    if (translated) line.append(el("p", { lang: view.replace("+", ""), dir: "auto", textContent: translated[i] }));
+    return line;
+  }));
+}
+
+async function act(action, body) {
+  try { await api("POST", `jobs/${current.id}/${action}`, body); } catch (err) { alert(err.message); }
+  poll();
+}
+$("show").onchange = () => { chosen = $("show").value; draw(current); };
+$("target").onchange = () => draw(current);
+$("dotranslate").onclick = () => { asked = $("target").value; localStorage.target = asked; act("translate", { language: asked }); };
+$("doagain").onclick = () => act("transcribe", { language: $("again").value });
+$("delete").onclick = async () => {
+  if (!confirm(`Delete "${current.name}" and its transcript?`)) return;
+  try { await api("DELETE", "jobs/" + current.id); location.hash = ""; } catch (err) { alert(err.message); }
+};
+$("copy").onclick = async () => {
+  const text = (shownLines(current) || current.segments.map(s => s.text)).join("\n");
+  await navigator.clipboard.writeText(text);
+  $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy text", 1500);
+};
+for (const b of document.querySelectorAll("[data-format]")) b.onclick = () => {
+  const query = new URLSearchParams({ format: b.dataset.format });
+  if (shownLines(current)) query.set("language", view.replace("+", ""));
+  location.href = `/api/jobs/${current.id}/export?${query}`;
+};
+
+// --- polling ---
+async function poll() {
+  clearTimeout(timer);
+  const id = location.hash.slice(1);
+  $("home").hidden = !!id;
+  let wait = 5000;
+  try {
+    if (id) {
+      const job = await api("GET", "jobs/" + encodeURIComponent(id));
+      if (id !== location.hash.slice(1)) return;
+      draw(job); $("result").hidden = false;
+      wait = busy(job) ? 1500 : 10000;
+    } else {
+      $("result").hidden = true; document.title = "Media to text";
+      const jobs = await api("GET", "jobs");
+      drawList(jobs);
+      if (jobs.some(busy)) wait = 2000;
+    }
+  } catch (err) {
+    if (id && err.status === 404) { location.hash = ""; return; }
+  }
+  clearTimeout(timer);
+  timer = setTimeout(poll, wait);
+}
+addEventListener("hashchange", () => { drawn = ""; chosen = null; asked = null; $("result").hidden = true; poll(); });
+
+(async () => {
+  config = await api("GET", "config");
+  fill($("language"), config.languages, ["auto", "Detect automatically"]);
+  fill($("again"), config.languages, ["auto", "Detect automatically"]);
+  fill($("translate"), config.targets, ["", "No translation"]);
+  fill($("target"), config.targets);
+  $("target").value = localStorage.target || "en";
+  $("dialects").textContent = "Dialects can be detected for " + config.dialects.join(", ") + ".";
+  poll();
+})().catch(err => showError("formerror", "Could not load: " + err.message));
+</script>
+</body>
+</html>

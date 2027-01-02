@@ -254,7 +254,18 @@ grafana:
   ##
   defaultDashboardsTimezone: utc
 
+  # Only used by the sidecars, which reload dashboards through the API with it.
   adminPassword: admin
+
+  # No login: whoever reaches the page is an admin. What keeps others out is
+  # home_only_policy on the VirtualServer in monitoring.tf. Basic auth stays on for
+  # the sidecars. Nothing made in the UI outlives the pod; there is no volume.
+  grafana.ini:
+    auth:
+      disable_login_form: true
+    auth.anonymous:
+      enabled: true
+      org_role: Admin
 
   rbac:
     ## If true, Grafana PSPs will be created

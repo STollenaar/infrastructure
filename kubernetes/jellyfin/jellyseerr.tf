@@ -114,6 +114,7 @@ resource "kubernetes_manifest" "jellyseerr_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "jellyseerr.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "jellyseerr-tls"
         "cert-manager" = {

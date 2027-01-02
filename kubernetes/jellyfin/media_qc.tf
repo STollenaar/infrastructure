@@ -387,6 +387,7 @@ resource "kubernetes_manifest" "media_qc_virtualserver" {
     spec = {
       ingressClassName = "nginx"
       host             = "media-qc.home.spicedelver.me"
+      policies         = [var.home_only_policy]
       tls = {
         secret = "media-qc-tls"
         "cert-manager" = {
